@@ -198,7 +198,7 @@
 	});
 
 	function applyRange(r: DateRange) {
-		const url = new URL(page.url);
+		const url = new URL(page.url.href);
 		if (r.preset === 'custom') {
 			url.searchParams.set('from', r.from);
 			url.searchParams.set('to', r.to);
@@ -209,7 +209,7 @@
 			url.searchParams.delete('to');
 			localStorage.setItem(RANGE_KEY, r.preset);
 		}
-		goto(url.pathname + url.search, { keepFocus: true });
+		goto(url.pathname + url.search, { reset: false });
 	}
 
 	async function loadDimension(dimension: string, from: string, to: string): Promise<DashboardBreakdownItem[]> {
