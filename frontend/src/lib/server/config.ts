@@ -1,19 +1,26 @@
-import { env } from '$env/dynamic/private';
+import {
+	SHRL_API_URL,
+	SHRL_DEFAULT_BASE_URL,
+	SHRL_API_INTERNAL_SECRET,
+	SHRL_SESSION_SECRET,
+	SHRL_SESSION_TTL,
+	SHRL_COOKIE_SECURE
+} from '$app/env/private';
 
 function randomSecret(): string {
 	return Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2);
 }
 
 export const config = {
-	apiUrl: (env.SHRL_API_URL ?? 'http://localhost:8080').replace(/\/+$/, ''),
-	defaultBaseURL: env.SHRL_DEFAULT_BASE_URL ?? 'http://localhost:8080',
+	apiUrl: SHRL_API_URL,
+	defaultBaseURL: SHRL_DEFAULT_BASE_URL,
 	// The shared secret the Internal API demands on every request (ADR 0015).
 	// Both sides must agree; in production set SHRL_API_INTERNAL_SECRET on the
 	// api and the frontend to the same value.
-	internalSecret: env.SHRL_API_INTERNAL_SECRET || 'dev-internal-secret',
-	sessionSecret: env.SHRL_SESSION_SECRET || randomSecret(),
-	sessionTtlSeconds: Number(env.SHRL_SESSION_TTL ?? 60 * 60 * 24),
-	secureCookie: env.SHRL_COOKIE_SECURE === 'true'
+	internalSecret: SHRL_API_INTERNAL_SECRET,
+	sessionSecret: SHRL_SESSION_SECRET || randomSecret(),
+	sessionTtlSeconds: SHRL_SESSION_TTL,
+	secureCookie: SHRL_COOKIE_SECURE
 };
 
 // apiFetch calls the Internal API with the shared secret header. Only the

@@ -75,15 +75,23 @@ func TestReadmeEnvVarsInSync(t *testing.T) {
 	codeVars := map[string]bool{}
 	codeDefaults := map[string]int{}
 	goVarRe := regexp.MustCompile(`(?:env\.(?:Or|Int|Duration|Bool)|os\.Getenv)\("(SHRL_[A-Z_]+)`)
-	tsVarRe := regexp.MustCompile(`\benv\.(SHRL_[A-Z_]+)`)
+	// The second TS pattern matches the SHRL_* keys declared in the frontend's
+	// src/env.ts (kit 3 defineEnvVars), which no longer read through an
+	// `env.SHRL_*` object.
+	tsVarRes := []*regexp.Regexp{
+		regexp.MustCompile(`\benv\.(SHRL_[A-Z_]+)`),
+		regexp.MustCompile(`\b(SHRL_[A-Z_]+):`),
+	}
 	goDefaultRe := regexp.MustCompile(`env\.Int\("(SHRL_[A-Z_]+)",\s*(\d+)\)`)
 	walkCode(t, func(path string, content []byte) {
-		re := goVarRe
+		res := []*regexp.Regexp{goVarRe}
 		if !strings.HasSuffix(path, ".go") {
-			re = tsVarRe
+			res = tsVarRes
 		}
-		for _, m := range re.FindAllSubmatch(content, -1) {
-			codeVars[string(m[1])] = true
+		for _, re := range res {
+			for _, m := range re.FindAllSubmatch(content, -1) {
+				codeVars[string(m[1])] = true
+			}
 		}
 		for _, m := range goDefaultRe.FindAllSubmatch(content, -1) {
 			n, err := strconv.Atoi(string(m[2]))
