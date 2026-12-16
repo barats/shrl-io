@@ -19,7 +19,13 @@ func TestEnvExampleInSync(t *testing.T) {
 
 	codeVars := map[string]bool{}
 	goRe := regexp.MustCompile(`(?:env\.(?:Or|Int|Duration)|os\.Getenv)\("(SHRL_[A-Z_]+)`)
-	tsRe := regexp.MustCompile(`\benv\.(SHRL_[A-Z_]+)`)
+	// The second pattern matches the SHRL_* keys declared in the frontend's
+	// src/env.ts (kit 3 defineEnvVars), which no longer read through an
+	// `env.SHRL_*` object.
+	tsRes := []*regexp.Regexp{
+		regexp.MustCompile(`\benv\.(SHRL_[A-Z_]+)`),
+		regexp.MustCompile(`\b(SHRL_[A-Z_]+):`),
+	}
 	err := filepath.WalkDir(root, func(path string, d os.DirEntry, err error) error {
 		if err != nil {
 			return err
@@ -38,7 +44,9 @@ func TestEnvExampleInSync(t *testing.T) {
 		case ".go":
 			scanVars(t, path, goRe, codeVars)
 		case ".ts", ".svelte":
-			scanVars(t, path, tsRe, codeVars)
+			for _, re := range tsRes {
+				scanVars(t, path, re, codeVars)
+			}
 		}
 		return nil
 	})
