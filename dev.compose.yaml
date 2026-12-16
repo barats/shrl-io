@@ -24,8 +24,9 @@ services:
       retries: 20
 
   api:
-    build: .
-    command: ["api"]
+    build:
+      context: .
+      target: api
     environment:
       SHRL_DATABASE_URL: postgres://shrl:shrl@postgres:5432/shrl
       SHRL_REDIS_ADDR: redis:6379
@@ -44,8 +45,9 @@ services:
         condition: service_healthy
 
   auth:
-    build: .
-    command: ["auth"]
+    build:
+      context: .
+      target: auth
     environment:
       SHRL_DATABASE_URL: postgres://shrl:shrl@postgres:5432/shrl
       SHRL_REDIS_ADDR: redis:6379
@@ -65,8 +67,9 @@ services:
         condition: service_healthy
 
   redirector:
-    build: .
-    command: ["redirector"]
+    build:
+      context: .
+      target: redirector
     environment:
       SHRL_REDIS_ADDR: redis:6379
       SHRL_REDIRECTOR_ADDR: :8080
@@ -79,8 +82,9 @@ services:
         condition: service_healthy
 
   worker:
-    build: .
-    command: ["worker"]
+    build:
+      context: .
+      target: worker
     environment:
       SHRL_DATABASE_URL: postgres://shrl:shrl@postgres:5432/shrl
       SHRL_REDIS_ADDR: redis:6379
