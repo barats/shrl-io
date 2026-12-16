@@ -298,7 +298,7 @@ ship. The product's security design is described under
 
 ## Development
 
-Prerequisites: Go 1.25+, podman (with podman-compose).
+Prerequisites: Go 1.27.4+, podman (with podman-compose).
 
 ### Run the full stack
 

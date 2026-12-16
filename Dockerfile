@@ -3,7 +3,7 @@
 # the per-service targets below are the image roots, selected via --target
 # (or docker-bake.hcl for the release matrix).
 
-FROM --platform=$BUILDPLATFORM golang:1.25-alpine AS build
+FROM --platform=$BUILDPLATFORM golang:1.27.4-alpine AS build
 ARG TARGETOS
 ARG TARGETARCH
 # -p caps parallel package compiles so the build fits in small-memory hosts.

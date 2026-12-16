@@ -1,6 +1,6 @@
 module github.com/barats/shrl-io
 
-go 1.25.0
+go 1.27.4
 
 require (
 	github.com/glebarez/sqlite v1.11.0
