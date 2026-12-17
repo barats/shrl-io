@@ -82,3 +82,30 @@ func applyPool(db *gorm.DB, cfg Config) {
 		sqlDB.SetConnMaxIdleTime(cfg.ConnMaxIdleTime)
 	}
 }
+
+// migrationLockID is a fixed Postgres advisory-lock key shared by every
+// service that runs AutoMigrate at boot ("shrl" in ASCII). The services start
+// concurrently, and GORM's AutoMigrate is not safe for concurrent DDL on the
+// same table (two processes can both attempt ADD COLUMN).
+const migrationLockID = 0x7368726c
+
+// WithMigrationLock runs fn while holding a session-level Postgres advisory
+// lock, serializing migrations across concurrently starting services. The
+// lock is held on a dedicated connection so the pooled queries fn issues do
+// not release it early.
+func WithMigrationLock(ctx context.Context, db *gorm.DB, fn func() error) error {
+	sqlDB, err := db.DB()
+	if err != nil {
+		return err
+	}
+	conn, err := sqlDB.Conn(ctx)
+	if err != nil {
+		return err
+	}
+	defer conn.Close()
+	if _, err := conn.ExecContext(ctx, "SELECT pg_advisory_lock($1)", migrationLockID); err != nil {
+		return err
+	}
+	defer conn.ExecContext(context.Background(), "SELECT pg_advisory_unlock($1)", migrationLockID)
+	return fn()
+}

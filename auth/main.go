@@ -85,13 +85,18 @@ func main() {
 	// Migrations are idempotent; running them here means auth can start
 	// alongside the api without depending on its start order. Admin, base URL,
 	// and setting bootstrap stays the api's job.
-	for _, migrate := range []func(context.Context) error{
-		links.Migrate, analytics.Migrate, users.Migrate,
-		baseURLs.Migrate, teams.Migrate, settings.Migrate,
-	} {
-		if err := migrate(ctx); err != nil {
-			log.Fatalf("migrate: %v", err)
+	if err := dbutil.WithMigrationLock(ctx, db, func() error {
+		for _, migrate := range []func(context.Context) error{
+			links.Migrate, analytics.Migrate, users.Migrate,
+			baseURLs.Migrate, teams.Migrate, settings.Migrate,
+		} {
+			if err := migrate(ctx); err != nil {
+				return err
+			}
 		}
+		return nil
+	}); err != nil {
+		log.Fatalf("migrate: %v", err)
 	}
 
 	rdb := redisutil.Connect(ctx, redisutil.ConfigFromEnv(cfg.redisAddr, 0, 2))
@@ -216,12 +221,17 @@ func (s *server) writeServiceError(w http.ResponseWriter, err error) {
 
 func (s *server) createLinkInScope(w http.ResponseWriter, r *http.Request, teamID *int64) {
 	var req struct {
-		BaseURL     string `json:"base_url"`
-		Destination string `json:"destination"`
-		Remark      string `json:"remark"`
-		ForwardUTM  bool   `json:"forward_utm"`
+		BaseURL     string              `json:"base_url"`
+		Destination string              `json:"destination"`
+		Remark      string              `json:"remark"`
+		ForwardUTM  bool                `json:"forward_utm"`
+		ExpiresAt   domain.OptionalTime `json:"expires_at"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		if errors.Is(err, domain.ErrInvalidOptionalTime) {
+			writeError(w, http.StatusBadRequest, err.Error())
+			return
+		}
 		writeError(w, http.StatusBadRequest, "invalid request body")
 		return
 	}
@@ -230,6 +240,7 @@ func (s *server) createLinkInScope(w http.ResponseWriter, r *http.Request, teamI
 		Destination: req.Destination,
 		Remark:      req.Remark,
 		ForwardUTM:  req.ForwardUTM,
+		ExpiresAt:   req.ExpiresAt.Value,
 	})
 	if err != nil {
 		s.writeServiceError(w, err)
@@ -265,8 +276,14 @@ func (s *server) updateLink(w http.ResponseWriter, r *http.Request) {
 		Destination string `json:"destination"`
 		Remark      string `json:"remark"`
 		ForwardUTM  *bool  `json:"forward_utm"`
+		// Three-state: omitted keeps the current expiry, null clears it.
+		ExpiresAt domain.OptionalTime `json:"expires_at"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		if errors.Is(err, domain.ErrInvalidOptionalTime) {
+			writeError(w, http.StatusBadRequest, err.Error())
+			return
+		}
 		writeError(w, http.StatusBadRequest, "invalid request body")
 		return
 	}
@@ -274,6 +291,7 @@ func (s *server) updateLink(w http.ResponseWriter, r *http.Request) {
 		Destination: req.Destination,
 		Remark:      req.Remark,
 		ForwardUTM:  req.ForwardUTM,
+		ExpiresAt:   req.ExpiresAt,
 	})
 	if err != nil {
 		s.writeServiceError(w, err)
@@ -357,6 +375,7 @@ func (s *server) linkJSON(r *http.Request, l *domain.Link) map[string]any {
 		"remark":      l.Remark,
 		"disabled":    l.Disabled,
 		"forward_utm": l.ForwardUTM,
+		"expires_at":  nil,
 		"created_by":  s.usernameByID(r, l.CreatedBy),
 		"team_id":     nil,
 		"created_at":  l.CreatedAt,
@@ -366,6 +385,9 @@ func (s *server) linkJSON(r *http.Request, l *domain.Link) map[string]any {
 		if t, err := s.teams.Get(r.Context(), *l.TeamID); err == nil {
 			out["team_id"] = t.Ref
 		}
+	}
+	if l.ExpiresAt != nil {
+		out["expires_at"] = l.ExpiresAt.UTC()
 	}
 	return out
 }

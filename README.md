@@ -85,6 +85,11 @@ teams and individuals who want full control over their link data.
 - **Disabled** Links return 404 from the redirector (reversible — the Link and
   its data are preserved). A **Delete**d Link's Code is never automatically
   reused.
+- **Expiry**: a Link may carry an optional expiry time (`expires_at`). Once it
+  passes, the Link is Expired — the redirector returns 404 and records no
+  Visit, while the Link and its analytics are preserved. Expiry is reversible:
+  extend or clear the timestamp to restore it. Expired is distinct from
+  Disabled and shown with its own badge.
 
 ### Analytics & tracking
 
@@ -481,13 +486,15 @@ UI is frontend-only (ADR 0015) and is not documented here.
 ### API model
 
 A Link is a JSON object: `base_url`, `code`, `destination`, `remark`,
-`forward_utm`, `disabled`, `created_by`, `team_id`, `created_at`, `updated_at`.
-`team_id` is `null` for Personal Links. `forward_utm` (default `false`) appends
-the six recognized `utm_*` parameters from a Visitor's short URL to the
-Destination on Redirect; a same-named parameter on the Destination is
-overridden, other Destination query parameters are preserved, and empty values
-are skipped. `forward_utm` may be omitted from a PATCH to keep its current
-value.
+`forward_utm`, `disabled`, `expires_at`, `created_by`, `team_id`, `created_at`,
+`updated_at`. `team_id` is `null` for Personal Links. `forward_utm` (default
+`false`) appends the six recognized `utm_*` parameters from a Visitor's short
+URL to the Destination on Redirect; a same-named parameter on the Destination
+is overridden, other Destination query parameters are preserved, and empty
+values are skipped. `forward_utm` may be omitted from a PATCH to keep its
+current value. `expires_at` is an RFC 3339 timestamp or `null` (no expiry);
+once it passes, the Link returns 404 and records no Visit. On PATCH, omitting
+`expires_at` keeps the current expiry and `null` clears it.
 
 Teams are the ownership boundary for Links: a Link belongs to exactly one Team
 or is Personal (no Team), and a Link's Team is fixed — it never moves. Team
@@ -547,7 +554,7 @@ revoked on the Profile page of the UI.
 
 This project uses a precise domain vocabulary (Link, Code, Base URL,
 Destination, Remark, Visit, Visitor, Bot, Location, UTM Parameter, Forward UTM,
-Campaign, Redirect, Disabled, Delete,
+Campaign, Redirect, Disabled, Expired, Delete,
 User, Admin, Creator, Personal Link, Team, Team Link, Team Owner, Team Member,
 Invite Code, Token, Password). See [`CONTEXT.md`](CONTEXT.md) for definitions
 and the words to avoid.

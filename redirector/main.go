@@ -91,6 +91,12 @@ func newHandler(rdb *redis.Client, cfg config) http.Handler {
 			writeNotFound(w)
 			return
 		}
+		if cl.Expired(time.Now()) {
+			// An expired Link stays cached so extending or clearing its expiry
+			// restores it without a DB read here (ADR 0022).
+			writeNotFound(w)
+			return
+		}
 		// Detached context: r.Context() is cancelled when this handler returns.
 		utm := analytics.UTMValues(r.URL.Query())
 		go analyticsCache.RecordVisit(context.Background(), host, code, clientIP(r), r.UserAgent(), r.Referer(), utm)

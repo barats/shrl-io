@@ -80,10 +80,11 @@ func (s *LinkService) dashboardForLinks(ctx context.Context, links []domain.Link
 	}
 	baseURLOf := make(map[string]string, len(links))
 	codes := make([]string, 0, len(links))
+	now := time.Now()
 	for _, l := range links {
 		if l.Disabled {
 			d.DisabledLinks++
-		} else {
+		} else if !l.Expired(now) {
 			d.ActiveLinks++
 		}
 		baseURLOf[l.Code] = l.BaseURL
