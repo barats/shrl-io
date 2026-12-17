@@ -47,7 +47,9 @@ func main() {
 
 	db := dbutil.Open(ctx, dbutil.ConfigFromEnv(cfg.databaseURL))
 	analyticsStore := store.NewAnalyticsStore(db)
-	if err := analyticsStore.Migrate(ctx); err != nil {
+	if err := dbutil.WithMigrationLock(ctx, db, func() error {
+		return analyticsStore.Migrate(ctx)
+	}); err != nil {
 		log.Fatalf("migrate analytics: %v", err)
 	}
 
@@ -162,7 +164,8 @@ func fileExists(path string) bool {
 	return err == nil
 }
 
-func prune(ctx context.Context, st *store.AnalyticsStore, retentionDays int) {	cutoff := time.Now().AddDate(0, 0, -retentionDays)
+func prune(ctx context.Context, st *store.AnalyticsStore, retentionDays int) {
+	cutoff := time.Now().AddDate(0, 0, -retentionDays)
 	cutoff = time.Date(cutoff.Year(), cutoff.Month(), cutoff.Day(), 0, 0, 0, 0, time.UTC)
 	if err := st.PruneAnalytics(ctx, cutoff); err != nil {
 		log.Printf("prune analytics: %v", err)

@@ -34,14 +34,14 @@ func (e *ValidationError) Error() string { return e.Msg }
 
 // LinkService performs Link operations shared by the Internal and Auth APIs.
 type LinkService struct {
-	links           *store.LinkStore
-	analytics       *store.AnalyticsStore
-	baseURLs        *store.BaseURLStore
-	teams           *store.TeamStore
-	settings        *store.SettingStore
-	linkCache       *cache.LinkCache
-	defaultBaseURL  string
-	retentionDays   int
+	links          *store.LinkStore
+	analytics      *store.AnalyticsStore
+	baseURLs       *store.BaseURLStore
+	teams          *store.TeamStore
+	settings       *store.SettingStore
+	linkCache      *cache.LinkCache
+	defaultBaseURL string
+	retentionDays  int
 }
 
 func NewLinkService(
@@ -100,6 +100,7 @@ type CreateLinkInput struct {
 	Destination string
 	Remark      string
 	ForwardUTM  bool
+	ExpiresAt   *time.Time
 }
 
 // CreateLink validates and persists a Link in Personal (teamID nil) or Team
@@ -134,7 +135,7 @@ func (s *LinkService) CreateLink(ctx context.Context, teamID *int64, creatorID i
 		if err != nil {
 			return nil, err
 		}
-		l := &domain.Link{BaseURL: baseURL, Code: code, Destination: dest, Remark: remark, ForwardUTM: in.ForwardUTM, CreatedBy: creatorID, TeamID: teamID}
+		l := &domain.Link{BaseURL: baseURL, Code: code, Destination: dest, Remark: remark, ForwardUTM: in.ForwardUTM, ExpiresAt: in.ExpiresAt, CreatedBy: creatorID, TeamID: teamID}
 		if err := s.links.Create(ctx, l); err == nil {
 			if err := s.linkCache.Put(ctx, l); err != nil {
 				log.Printf("cache put: %v", err)
@@ -190,6 +191,9 @@ type UpdateLinkInput struct {
 	Destination string
 	Remark      string
 	ForwardUTM  *bool
+	// ExpiresAt is three-state: unset keeps the current expiry, Set with a
+	// nil Value clears it, Set with a Value replaces it.
+	ExpiresAt domain.OptionalTime
 }
 
 // UpdateLink changes a link's destination, remark, and optional forward_utm,
@@ -211,6 +215,9 @@ func (s *LinkService) UpdateLink(ctx context.Context, u *domain.User, code strin
 	l.Remark = remark
 	if in.ForwardUTM != nil {
 		l.ForwardUTM = *in.ForwardUTM
+	}
+	if in.ExpiresAt.Set {
+		l.ExpiresAt = in.ExpiresAt.Value
 	}
 	if err := s.links.Save(ctx, l); err != nil {
 		return nil, err

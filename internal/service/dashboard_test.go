@@ -355,3 +355,50 @@ func TestGetTeamStatsBreakdownsAndTopLinks(t *testing.T) {
 		t.Errorf("non-member top links = %v, want ErrNotFound", err)
 	}
 }
+
+func TestDashboardExpiryCounts(t *testing.T) {
+	svc, _, _ := newTestServiceFull(t)
+	ctx := context.Background()
+	alice := &domain.User{ID: 1, Username: "alice"}
+	past := time.Now().Add(-time.Hour)
+	future := time.Now().Add(time.Hour)
+
+	if _, err := svc.CreateLink(ctx, nil, alice.ID, CreateLinkInput{Destination: "https://example.com/active"}); err != nil {
+		t.Fatalf("create active: %v", err)
+	}
+	if _, err := svc.CreateLink(ctx, nil, alice.ID, CreateLinkInput{Destination: "https://example.com/expired", ExpiresAt: &past}); err != nil {
+		t.Fatalf("create expired: %v", err)
+	}
+	futureLink, err := svc.CreateLink(ctx, nil, alice.ID, CreateLinkInput{Destination: "https://example.com/future", ExpiresAt: &future})
+	if err != nil {
+		t.Fatalf("create future: %v", err)
+	}
+	disabledExpired, err := svc.CreateLink(ctx, nil, alice.ID, CreateLinkInput{Destination: "https://example.com/both", ExpiresAt: &past})
+	if err != nil {
+		t.Fatalf("create both: %v", err)
+	}
+	if _, err := svc.SetDisabled(ctx, alice, disabledExpired.Code, true); err != nil {
+		t.Fatalf("disable: %v", err)
+	}
+	if _, err := svc.SetDisabled(ctx, alice, futureLink.Code, true); err != nil {
+		t.Fatalf("disable future: %v", err)
+	}
+	if _, err := svc.SetDisabled(ctx, alice, futureLink.Code, false); err != nil {
+		t.Fatalf("enable future: %v", err)
+	}
+
+	now := time.Now()
+	d, err := svc.GetDashboard(ctx, alice.ID, now.AddDate(0, 0, -30), now)
+	if err != nil {
+		t.Fatalf("dashboard: %v", err)
+	}
+	if d.TotalLinks != 4 {
+		t.Errorf("total = %d, want 4", d.TotalLinks)
+	}
+	if d.ActiveLinks != 2 {
+		t.Errorf("active = %d, want 2 (active + future)", d.ActiveLinks)
+	}
+	if d.DisabledLinks != 1 {
+		t.Errorf("disabled = %d, want 1", d.DisabledLinks)
+	}
+}

@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/alicebob/miniredis/v2"
 	"github.com/redis/go-redis/v9"
@@ -109,6 +110,38 @@ func TestUnknownCodeNotFound(t *testing.T) {
 
 	if rr := get(t, h, "localhost", "nope", "192.0.2.1"); rr.Code != http.StatusNotFound {
 		t.Fatalf("unknown code: status = %d, want 404", rr.Code)
+	}
+}
+
+func TestExpiredLinkNotFoundAndNotRecorded(t *testing.T) {
+	h, rdb := testHandler(t, config{ipLimit: 0, linkLimit: 0})
+	past := time.Now().Add(-time.Hour)
+	if err := cache.NewLinkCache(rdb).Put(context.Background(), &domain.Link{
+		BaseURL:     "https://shrl.io",
+		Code:        "old",
+		Destination: "https://example.com/dest",
+		ExpiresAt:   &past,
+	}); err != nil {
+		t.Fatalf("seed expired link: %v", err)
+	}
+	if rr := get(t, h, "localhost", "old", "192.0.2.1"); rr.Code != http.StatusNotFound {
+		t.Fatalf("expired link: status = %d, want 404", rr.Code)
+	}
+	if n, err := rdb.XLen(context.Background(), "visits").Result(); err != nil || n != 0 {
+		t.Fatalf("visits stream length = %d (err %v), want 0", n, err)
+	}
+
+	future := time.Now().Add(time.Hour)
+	if err := cache.NewLinkCache(rdb).Put(context.Background(), &domain.Link{
+		BaseURL:     "https://shrl.io",
+		Code:        "fresh",
+		Destination: "https://example.com/dest",
+		ExpiresAt:   &future,
+	}); err != nil {
+		t.Fatalf("seed future link: %v", err)
+	}
+	if rr := get(t, h, "localhost", "fresh", "192.0.2.1"); rr.Code != http.StatusFound {
+		t.Fatalf("link expiring in the future: status = %d, want 302", rr.Code)
 	}
 }
 

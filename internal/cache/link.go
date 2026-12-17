@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"time"
 
 	"github.com/redis/go-redis/v9"
 
@@ -20,8 +21,16 @@ func Key(code string) string { return keyPrefix + code }
 // cachedLink is the value stored for an active link: everything the
 // Redis-only redirector needs to serve a redirect. Stored as JSON.
 type cachedLink struct {
-	Destination string `json:"destination"`
-	ForwardUTM  bool   `json:"forward_utm"`
+	Destination string     `json:"destination"`
+	ForwardUTM  bool       `json:"forward_utm"`
+	ExpiresAt   *time.Time `json:"expires_at,omitempty"`
+}
+
+// Expired reports whether the cached Link's expiry has passed. The redirector
+// evaluates this at serve time, keeping Postgres off the redirect path
+// (ADR 0001, ADR 0022).
+func (cl cachedLink) Expired(now time.Time) bool {
+	return cl.ExpiresAt != nil && !now.Before(*cl.ExpiresAt)
 }
 
 // LinkCache is the Redis layer for link redirect mappings. The redirector
@@ -38,7 +47,12 @@ func (c *LinkCache) Put(ctx context.Context, l *domain.Link) error {
 	if l.Disabled {
 		return c.rdb.Del(ctx, Key(l.Code)).Err()
 	}
-	b, err := json.Marshal(cachedLink{Destination: l.Destination, ForwardUTM: l.ForwardUTM})
+	var expiresAt *time.Time
+	if l.ExpiresAt != nil {
+		t := l.ExpiresAt.UTC()
+		expiresAt = &t
+	}
+	b, err := json.Marshal(cachedLink{Destination: l.Destination, ForwardUTM: l.ForwardUTM, ExpiresAt: expiresAt})
 	if err != nil {
 		return err
 	}
