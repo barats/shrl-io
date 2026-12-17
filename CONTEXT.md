@@ -69,6 +69,13 @@ A `Link` state in which the redirector returns 404 instead of redirecting.
 Reversible; the `Link` and its data are preserved.
 _Avoid_: inactive, off
 
+**Expired**:
+A `Link` state in which its optional `ExpiresAt` timestamp has passed and the
+redirector returns 404 instead of redirecting. Distinct from `Disabled` (a
+`Link` can be both) and reversible by extending or clearing the timestamp;
+the `Link` and its data are preserved.
+_Avoid_: timed out, stale
+
 **Delete**:
 The permanent removal of a `Link`. Its `Code` is never automatically reused.
 _Avoid_: remove, purge

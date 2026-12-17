@@ -60,3 +60,72 @@ func TestLinkListIncludesLifetimeVisits(t *testing.T) {
 		}
 	}
 }
+
+func TestLinkExpiryAPI(t *testing.T) {
+	s := newTestServer(t)
+	_, tok := newUser(t, s, "alice", false)
+	expires := "2027-01-02T03:04:05Z"
+
+	rec := do(t, s, "POST", "/links", tok, map[string]any{
+		"destination": "https://example.com",
+		"expires_at":  expires,
+	})
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("create = %d, body %s", rec.Code, rec.Body.String())
+	}
+	var created struct {
+		Code      string  `json:"code"`
+		ExpiresAt *string `json:"expires_at"`
+	}
+	decode(t, rec, &created)
+	if created.ExpiresAt == nil || *created.ExpiresAt != expires {
+		t.Fatalf("expires_at = %v, want %s", created.ExpiresAt, expires)
+	}
+
+	// Invalid timestamp is rejected.
+	rec = do(t, s, "POST", "/links", tok, map[string]any{
+		"destination": "https://example.com",
+		"expires_at":  "tomorrow",
+	})
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("bad expires_at = %d, want 400", rec.Code)
+	}
+
+	// PATCH omitting expires_at keeps it.
+	rec = do(t, s, "PATCH", "/links/"+created.Code, tok, map[string]any{
+		"destination": "https://example.com/v2",
+		"remark":      "edited",
+	})
+	if rec.Code != http.StatusOK {
+		t.Fatalf("patch keep = %d, body %s", rec.Code, rec.Body.String())
+	}
+	decode(t, rec, &created)
+	if created.ExpiresAt == nil || *created.ExpiresAt != expires {
+		t.Fatalf("omitted expires_at changed to %v", created.ExpiresAt)
+	}
+
+	// PATCH with null clears it.
+	rec = do(t, s, "PATCH", "/links/"+created.Code, tok, map[string]any{
+		"destination": "https://example.com/v2",
+		"remark":      "edited",
+		"expires_at":  nil,
+	})
+	if rec.Code != http.StatusOK {
+		t.Fatalf("patch clear = %d, body %s", rec.Code, rec.Body.String())
+	}
+	decode(t, rec, &created)
+	if created.ExpiresAt != nil {
+		t.Fatalf("expires_at = %v, want null", created.ExpiresAt)
+	}
+
+	// A link without expiry reports null.
+	rec = do(t, s, "POST", "/links", tok, map[string]any{"destination": "https://example.com/plain"})
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("create plain = %d, body %s", rec.Code, rec.Body.String())
+	}
+	var plain map[string]any
+	decode(t, rec, &plain)
+	if v, ok := plain["expires_at"]; !ok || v != nil {
+		t.Fatalf("plain expires_at = %v (present %v), want null", v, ok)
+	}
+}

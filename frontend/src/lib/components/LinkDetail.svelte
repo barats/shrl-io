@@ -3,10 +3,17 @@
 	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
 	import { api } from '$lib/api';
-	import { friendlyDate } from '$lib/utils';
+	import {
+		friendlyDate,
+		friendlyDateTime,
+		isExpired,
+		localInputToUTC,
+		utcToLocalInput
+	} from '$lib/utils';
 	import BreakdownDialog, {
 		type BreakdownSection
 	} from '$lib/components/BreakdownDialog.svelte';
+	import ComparisonDelta from '$lib/components/ComparisonDelta.svelte';
 	import ConfirmDialog, { type ConfirmRequest } from '$lib/components/ConfirmDialog.svelte';
 	import RangeSelect from '$lib/components/RangeSelect.svelte';
 	import RankCard from '$lib/components/RankCard.svelte';
@@ -14,11 +21,14 @@
 	import VisitsEmptyState from '$lib/components/VisitsEmptyState.svelte';
 	import WorldMap from '$lib/components/WorldMap.svelte';
 	import { countryLabel } from '$lib/countries';
+	import { downloadCsv } from '$lib/csv';
 	import { qrDataUrl, downloadDataUrl } from '$lib/qr';
 	import {
 		bucketTimeseries,
+		fillDailySeries,
 		isRangePreset,
 		presetLabel,
+		previousRange,
 		rangeForPreset,
 		type DateRange,
 		type RangePreset
@@ -72,6 +82,7 @@
 	let editDestination = $state('');
 	let editRemark = $state('');
 	let editForwardUTM = $state(false);
+	let editExpiresAt = $state('');
 	let editOpen = $state(false);
 	let saving = $state(false);
 	let saveError = $state('');
@@ -79,6 +90,8 @@
 
 	let analytics = $state<AnalyticsResponse | null>(null);
 	let timeseries = $state<TimeseriesRow[]>([]);
+	let prevAnalytics = $state<AnalyticsResponse | null>(null);
+	let prevTimeseries = $state<TimeseriesRow[]>([]);
 	let analyticsLoading = $state(true);
 	let analyticsError = $state('');
 
@@ -142,6 +155,7 @@
 		editDestination;
 		editRemark;
 		editForwardUTM;
+		editExpiresAt;
 		saved = false;
 		saveError = '';
 	});
@@ -167,7 +181,7 @@
 			next = rangeForPreset(p);
 		}
 		range = next;
-		loadAnalytics(next.from, next.to);
+		loadAnalytics(next);
 	});
 
 	onMount(async () => {
@@ -189,6 +203,7 @@
 			editDestination = l.destination;
 			editRemark = l.remark ?? '';
 			editForwardUTM = l.forward_utm;
+			editExpiresAt = utcToLocalInput(l.expires_at);
 		} catch (e) {
 			error = (e as Error).message;
 			loading = false;
@@ -212,8 +227,13 @@
 		goto(url.pathname + url.search, { reset: false });
 	}
 
-	async function loadDimension(dimension: string, from: string, to: string): Promise<DashboardBreakdownItem[]> {
-		const b = await api.getBreakdowns(code, dimension, from, to);
+	async function loadDimension(
+		dimension: string,
+		from: string,
+		to: string,
+		limit?: number
+	): Promise<DashboardBreakdownItem[]> {
+		const b = await api.getBreakdowns(code, dimension, from, to, limit);
 		const items: DashboardBreakdownItem[] = b.items.map((item) => {
 			const e = Object.entries(item)[0];
 			return { value: e?.[0] ?? 'unknown', visits: e?.[1] ?? 0, unique_visitors: 0 };
@@ -224,7 +244,7 @@
 		return items;
 	}
 
-	async function loadAnalytics(from: string, to: string) {
+	async function loadAnalytics(r: DateRange) {
 		analyticsLoading = true;
 		analyticsError = '';
 		// Invalidate any in-flight per-tab fetches; the refetch owns all four
@@ -233,14 +253,22 @@
 		envSeq++;
 		locSeq++;
 		campSeq++;
+		const pr = previousRange(r);
+		const prevReq = pr
+			? Promise.all([
+					api.getAnalytics(code, pr.from, pr.to),
+					api.getTimeseries(code, pr.from, pr.to)
+				]).catch(() => null)
+			: Promise.resolve(null);
 		try {
-			const [a, ts, src, env, loc, camp] = await Promise.all([
-				api.getAnalytics(code, from, to),
-				api.getTimeseries(code, from, to),
-				loadDimension('referrer', from, to),
-				loadDimension(envTab, from, to),
-				loadDimension(locTab, from, to),
-				loadDimension(campaignTab, from, to)
+			const [a, ts, src, env, loc, camp, prev] = await Promise.all([
+				api.getAnalytics(code, r.from, r.to),
+				api.getTimeseries(code, r.from, r.to),
+				loadDimension('referrer', r.from, r.to),
+				loadDimension(envTab, r.from, r.to),
+				loadDimension(locTab, r.from, r.to),
+				loadDimension(campaignTab, r.from, r.to),
+				prevReq
 			]);
 			analytics = a;
 			timeseries = ts;
@@ -248,6 +276,8 @@
 			envItems = env;
 			locItems = loc;
 			campaignItems = camp;
+			prevAnalytics = prev?.[0] ?? null;
+			prevTimeseries = prev?.[1] ?? [];
 		} catch (e) {
 			analyticsError = (e as Error).message;
 		} finally {
@@ -283,11 +313,13 @@
 		if (s === campSeq) campaignItems = items;
 	}
 
+	// Dialog sections fetch with limit 0 so every row (not just the top 10) is
+	// available to the table and its CSV export.
 	const sections: BreakdownSection[] = [
 		{
 			id: 'sources',
 			label: 'Sources',
-			fetcher: async () => ({ items: await loadDimension('referrer', range.from, range.to) }),
+			fetcher: async () => ({ items: await loadDimension('referrer', range.from, range.to, 0) }),
 			metric: () => 'visits'
 		},
 		{
@@ -299,7 +331,7 @@
 				{ id: 'device', label: 'Device' }
 			],
 			fetcher: async (sub) => ({
-				items: await loadDimension(sub ?? 'browser', range.from, range.to)
+				items: await loadDimension(sub ?? 'browser', range.from, range.to, 0)
 			}),
 			metric: () => 'visits'
 		},
@@ -313,7 +345,7 @@
 			],
 			valueFormatter: (v, sub) => (sub === 'country' ? countryLabel(v) : v),
 			fetcher: async (sub) => ({
-				items: await loadDimension(sub ?? 'country', range.from, range.to)
+				items: await loadDimension(sub ?? 'country', range.from, range.to, 0)
 			}),
 			metric: () => 'visits'
 		},
@@ -323,10 +355,13 @@
 			children: [
 				{ id: 'utm_source', label: 'UTM source' },
 				{ id: 'utm_medium', label: 'UTM medium' },
-				{ id: 'utm_campaign', label: 'UTM campaign' }
+				{ id: 'utm_campaign', label: 'UTM campaign' },
+				{ id: 'utm_term', label: 'UTM term' },
+				{ id: 'utm_content', label: 'UTM content' },
+				{ id: 'utm_id', label: 'UTM id' }
 			],
 			fetcher: async (sub) => ({
-				items: await loadDimension(sub ?? 'utm_source', range.from, range.to)
+				items: await loadDimension(sub ?? 'utm_source', range.from, range.to, 0)
 			}),
 			metric: () => 'visits'
 		}
@@ -357,7 +392,11 @@
 		saveError = '';
 		saved = false;
 		try {
-			link = await api.updateLink(code, editDestination, editRemark, editForwardUTM);
+			// An empty input clears any existing expiry (explicit null); the API
+			// treats omitted as keep and null as clear.
+			const expiresAt = editExpiresAt ? (localInputToUTC(editExpiresAt) ?? null) : null;
+			link = await api.updateLink(code, editDestination, editRemark, editForwardUTM, expiresAt);
+			editExpiresAt = utcToLocalInput(link.expires_at);
 			saved = true;
 		} catch (e) {
 			saveError = (e as Error).message;
@@ -372,6 +411,7 @@
 			editDestination = link?.destination ?? '';
 			editRemark = link?.remark ?? '';
 			editForwardUTM = link?.forward_utm ?? false;
+			editExpiresAt = utcToLocalInput(link?.expires_at);
 			saved = false;
 			saveError = '';
 		}
@@ -424,6 +464,17 @@
 		}
 	}
 
+	const expired = $derived(isExpired(link?.expires_at));
+
+	function exportTimeseries() {
+		const rows = fillDailySeries(timeseries, range.from, range.to);
+		downloadCsv(
+			`shrl-visits-${range.from}_${range.to}.csv`,
+			['day', 'visits', 'unique_visitors'],
+			rows.map((r) => [r.day, r.visits, r.unique_visitors])
+		);
+	}
+
 	const totalVisits = $derived(analytics?.window.visits ?? 0);
 	const totalUniques = $derived(analytics?.window.unique_visitors ?? 0);
 	const lifetimeVisits = $derived(analytics?.lifetime.visits ?? 0);
@@ -431,6 +482,15 @@
 		Math.max(1, Math.round((Date.parse(range.to) - Date.parse(range.from)) / 86_400_000) + 1)
 	);
 	const visitsPerDay = $derived(Math.round((totalVisits / spanDays) * 10) / 10);
+	const prevVisitsPerDay = $derived(
+		prevAnalytics ? Math.round((prevAnalytics.window.visits / spanDays) * 10) / 10 : 0
+	);
+	const chartRows = $derived(bucketTimeseries(timeseries, range.from, range.to));
+	const comparisonRows = $derived.by(() => {
+		const pr = previousRange(range);
+		if (!pr || !prevAnalytics || chartRows.length === 0) return undefined;
+		return bucketTimeseries(prevTimeseries, pr.from, pr.to, chartRows.length);
+	});
 </script>
 
 <svelte:head>
@@ -476,12 +536,19 @@
 						</h1>
 						{#if link.disabled}
 							<Badge variant="secondary">Disabled</Badge>
-						{:else}
+						{/if}
+						{#if expired}
+							<Badge variant="secondary">Expired</Badge>
+						{/if}
+						{#if !link.disabled && !expired}
 							<Badge>Active</Badge>
 						{/if}
 					</div>
 					<p class="mt-2 text-sm text-muted-foreground">
 						Created {friendlyDate(link.created_at)} · Updated {friendlyDate(link.updated_at)}
+						{#if link.expires_at}
+							· {expired ? 'Expired' : 'Expires'} {friendlyDateTime(link.expires_at)}
+						{/if}
 					</p>
 					{#if teamId && !canManage}
 						<p class="mt-1 text-sm text-muted-foreground">
@@ -579,6 +646,26 @@
 								disabled={!canManage}
 							/>
 						</div>
+						<div class="space-y-2">
+							<Label for="expires-at">Expires at (optional, local time)</Label>
+							<div class="flex gap-2">
+								<Input
+									id="expires-at"
+									type="datetime-local"
+									bind:value={editExpiresAt}
+									class="w-full"
+									disabled={!canManage}
+								/>
+								{#if editExpiresAt && canManage}
+									<Button type="button" variant="outline" onclick={() => (editExpiresAt = '')}>
+										Clear
+									</Button>
+								{/if}
+							</div>
+							<p class="text-xs text-muted-foreground">
+								Leave empty for no expiry. Expired Links return 404 and preserve their data.
+							</p>
+						</div>
 					</div>
 					<div class="space-y-3">
 						<div class="flex items-start gap-2">
@@ -597,12 +684,14 @@
 						</div>
 						<div class="space-y-2">
 							<p class="text-sm font-medium">
-								{link.disabled ? 'Currently Disabled' : 'Currently Active'}
+								{link.disabled ? 'Currently Disabled' : expired ? 'Currently Expired' : 'Currently Active'}
 							</p>
 							<p class="text-xs text-muted-foreground">
 								{link.disabled
 									? 'This Link returns 404 from the redirector. Enable it to restore redirects.'
-									: 'This Link redirects visitors to its Destination.'}
+									: expired
+										? 'This Link has expired and returns 404. Extend or clear its expiry to restore redirects.'
+										: 'This Link redirects visitors to its Destination.'}
 							</p>
 							{#if canManage}
 								{#if link.disabled}
@@ -676,6 +765,9 @@
 							{analyticsLoading && !analytics ? '…' : totalVisits}
 						</p>
 						<p class="text-xs text-muted-foreground">{presetLabel(range.preset)}</p>
+						{#if range.preset !== 'all' && prevAnalytics}
+							<ComparisonDelta current={totalVisits} previous={prevAnalytics.window.visits} />
+						{/if}
 					</CardContent>
 				</Card>
 				<Card>
@@ -689,6 +781,12 @@
 							{analyticsLoading && !analytics ? '…' : totalUniques}
 						</p>
 						<p class="text-xs text-muted-foreground">{presetLabel(range.preset)}</p>
+						{#if range.preset !== 'all' && prevAnalytics}
+							<ComparisonDelta
+								current={totalUniques}
+								previous={prevAnalytics.window.unique_visitors}
+							/>
+						{/if}
 					</CardContent>
 				</Card>
 				<Card>
@@ -702,13 +800,25 @@
 							{analyticsLoading && !analytics ? '…' : visitsPerDay}
 						</p>
 						<p class="text-xs text-muted-foreground">Average in range</p>
+						{#if range.preset !== 'all' && prevAnalytics}
+							<ComparisonDelta current={visitsPerDay} previous={prevVisitsPerDay} />
+						{/if}
 					</CardContent>
 				</Card>
 			</div>
 
 			<Card>
-				<CardHeader>
+				<CardHeader class="flex flex-row items-center justify-between gap-3">
 					<CardTitle>Visits & Visitors ({presetLabel(range.preset)})</CardTitle>
+					<Button
+						variant="outline"
+						size="sm"
+						class="gap-2"
+						disabled={!analytics}
+						onclick={exportTimeseries}
+					>
+						<Download class="size-4" /> Export CSV
+					</Button>
 				</CardHeader>
 				<CardContent>
 					{#if analyticsLoading && !analytics}
@@ -716,7 +826,7 @@
 					{:else if totalVisits === 0}
 						<VisitsEmptyState scope="link" />
 					{:else}
-						<StatsChart rows={bucketTimeseries(timeseries, range.from, range.to)} />
+						<StatsChart rows={chartRows} comparison={comparisonRows} />
 					{/if}
 				</CardContent>
 			</Card>
@@ -758,7 +868,10 @@
 					tabs={[
 						{ id: 'utm_source', label: 'source' },
 						{ id: 'utm_medium', label: 'medium' },
-						{ id: 'utm_campaign', label: 'campaign' }
+						{ id: 'utm_campaign', label: 'campaign' },
+						{ id: 'utm_term', label: 'term' },
+						{ id: 'utm_content', label: 'content' },
+						{ id: 'utm_id', label: 'id' }
 					]}
 					active={campaignTab}
 					onTabChange={changeCampaignTab}
@@ -776,6 +889,7 @@
 		open={dialogOpen}
 		config={dialogConfig}
 		showVisitors={false}
+		exportRange={{ from: range.from, to: range.to }}
 		onclose={() => (dialogOpen = false)}
 	/>
 

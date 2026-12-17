@@ -8,7 +8,7 @@
 	import { Input } from '$lib/components/ui/input';
 	import { Skeleton } from '$lib/components/ui/skeleton';
 	import { Check, Copy, Link2, Search, TriangleAlert } from '@lucide/svelte';
-	import { relativeDate } from '$lib/utils';
+	import { isExpired, relativeDate } from '$lib/utils';
 
 	// The shared management list for both Personal and Team Links. The pages
 	// own the data loading and the create flow; this component owns the
@@ -38,7 +38,9 @@
 		if (copyTimer) clearTimeout(copyTimer);
 	});
 
-	const activeCount = $derived(links.filter((l) => !l.disabled).length);
+	const activeCount = $derived(
+		links.filter((l) => !l.disabled && !isExpired(l.expires_at)).length
+	);
 
 	const filtered = $derived(
 		query.trim() === ''
@@ -145,6 +147,9 @@
 										</a>
 										{#if link.disabled}
 											<Badge variant="secondary">Disabled</Badge>
+										{/if}
+										{#if isExpired(link.expires_at)}
+											<Badge variant="secondary">Expired</Badge>
 										{/if}
 									</div>
 									<div class="truncate text-xs text-muted-foreground">

@@ -299,3 +299,56 @@ func TestRateLimit(t *testing.T) {
 func itoa(n int64) string {
 	return strconv.FormatInt(n, 10)
 }
+
+func TestLinkExpiryAuthAPI(t *testing.T) {
+	s := newTestServer(t)
+	_, key := newKeyUser(t, s, "alice")
+	expires := "2027-01-02T03:04:05Z"
+
+	rec := do(t, s, "POST", "/v1/links", key, map[string]any{
+		"destination": "https://example.com",
+		"expires_at":  expires,
+	})
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("create = %d, body %s", rec.Code, rec.Body.String())
+	}
+	var l struct {
+		Code      string  `json:"code"`
+		ExpiresAt *string `json:"expires_at"`
+	}
+	decode(t, rec, &l)
+	if l.ExpiresAt == nil || *l.ExpiresAt != expires {
+		t.Fatalf("expires_at = %v, want %s", l.ExpiresAt, expires)
+	}
+
+	// Omitting keeps, null clears.
+	rec = do(t, s, "PATCH", "/v1/links/"+l.Code, key, map[string]any{
+		"destination": "https://example.com/v2",
+		"remark":      "edited",
+	})
+	if rec.Code != http.StatusOK {
+		t.Fatalf("patch keep = %d, body %s", rec.Code, rec.Body.String())
+	}
+	decode(t, rec, &l)
+	if l.ExpiresAt == nil || *l.ExpiresAt != expires {
+		t.Fatalf("omitted expires_at changed to %v", l.ExpiresAt)
+	}
+	rec = do(t, s, "PATCH", "/v1/links/"+l.Code, key, map[string]any{
+		"destination": "https://example.com/v2",
+		"remark":      "edited",
+		"expires_at":  nil,
+	})
+	if rec.Code != http.StatusOK {
+		t.Fatalf("patch clear = %d, body %s", rec.Code, rec.Body.String())
+	}
+	decode(t, rec, &l)
+	if l.ExpiresAt != nil {
+		t.Fatalf("expires_at = %v, want null", l.ExpiresAt)
+	}
+	if rec := do(t, s, "POST", "/v1/links", key, map[string]any{
+		"destination": "https://example.com",
+		"expires_at":  "not-a-time",
+	}); rec.Code != http.StatusBadRequest {
+		t.Fatalf("bad expires_at = %d, want 400", rec.Code)
+	}
+}

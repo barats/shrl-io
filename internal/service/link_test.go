@@ -290,3 +290,73 @@ func TestAggregateStatsScope(t *testing.T) {
 		t.Fatalf("outsider team stats err = %v, want ErrNotFound", err)
 	}
 }
+
+func TestLinkExpiryLifecycle(t *testing.T) {
+	svc, lc := newTestService(t)
+	ctx := context.Background()
+	alice := &domain.User{ID: 1, Username: "alice"}
+	expires := time.Date(2027, 1, 2, 3, 4, 5, 0, time.UTC)
+
+	l, err := svc.CreateLink(ctx, nil, alice.ID, CreateLinkInput{Destination: "https://example.com", ExpiresAt: &expires})
+	if err != nil {
+		t.Fatalf("create: %v", err)
+	}
+	if l.ExpiresAt == nil || !l.ExpiresAt.Equal(expires) {
+		t.Fatalf("expires_at = %v, want %v", l.ExpiresAt, expires)
+	}
+	got, ok, err := lc.Get(ctx, l.Code)
+	if err != nil || !ok {
+		t.Fatalf("cache Get: ok=%v err=%v", ok, err)
+	}
+	if got.ExpiresAt == nil || !got.ExpiresAt.Equal(expires) {
+		t.Fatalf("cached expires_at = %v, want %v", got.ExpiresAt, expires)
+	}
+
+	// Omitted expires_at keeps the current value.
+	if _, err := svc.UpdateLink(ctx, alice, l.Code, UpdateLinkInput{Destination: "https://example.com/v2", Remark: "r"}); err != nil {
+		t.Fatalf("update without expiry: %v", err)
+	}
+	l, _ = svc.GetLink(ctx, alice, l.Code)
+	if l.ExpiresAt == nil || !l.ExpiresAt.Equal(expires) {
+		t.Fatalf("omitted expiry changed value to %v", l.ExpiresAt)
+	}
+
+	// A new timestamp replaces it.
+	next := expires.Add(24 * time.Hour)
+	if _, err := svc.UpdateLink(ctx, alice, l.Code, UpdateLinkInput{
+		Destination: "https://example.com/v2", Remark: "r",
+		ExpiresAt: domain.OptionalTime{Set: true, Value: &next},
+	}); err != nil {
+		t.Fatalf("update with expiry: %v", err)
+	}
+	l, _ = svc.GetLink(ctx, alice, l.Code)
+	if l.ExpiresAt == nil || !l.ExpiresAt.Equal(next) {
+		t.Fatalf("expires_at = %v, want %v", l.ExpiresAt, next)
+	}
+
+	// Explicit null clears it in both the row and the cache.
+	if _, err := svc.UpdateLink(ctx, alice, l.Code, UpdateLinkInput{
+		Destination: "https://example.com/v2", Remark: "r",
+		ExpiresAt: domain.OptionalTime{Set: true, Value: nil},
+	}); err != nil {
+		t.Fatalf("clear expiry: %v", err)
+	}
+	l, _ = svc.GetLink(ctx, alice, l.Code)
+	if l.ExpiresAt != nil {
+		t.Fatalf("expires_at = %v, want nil", l.ExpiresAt)
+	}
+	got, ok, _ = lc.Get(ctx, l.Code)
+	if !ok || got.ExpiresAt != nil {
+		t.Fatalf("cached expires_at = %v (ok %v), want nil", got.ExpiresAt, ok)
+	}
+
+	// A past timestamp is accepted and makes the Link immediately expired.
+	past := time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC)
+	expired, err := svc.CreateLink(ctx, nil, alice.ID, CreateLinkInput{Destination: "https://example.com/old", ExpiresAt: &past})
+	if err != nil {
+		t.Fatalf("create past expiry: %v", err)
+	}
+	if !expired.Expired(time.Now()) {
+		t.Error("past expires_at should make the Link expired")
+	}
+}

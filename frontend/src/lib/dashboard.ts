@@ -54,6 +54,37 @@ export function presetLabel(preset: RangePreset): string {
 	return RANGE_PRESETS.find((p) => p.value === preset)?.label ?? 'Custom range';
 }
 
+// The period of equal length immediately before r, used for comparison.
+// Null for the All-time preset, which has no prior period.
+export function previousRange(r: DateRange): { from: string; to: string } | null {
+	if (r.preset === 'all') return null;
+	let { from, to } = r;
+	if (from > to) [from, to] = [to, from];
+	const spanDays = Math.max(1, Math.round((Date.parse(to) - Date.parse(from)) / 86_400_000) + 1);
+	return { from: dayOffset(from, -spanDays), to: dayOffset(from, -1) };
+}
+
+export interface ComparisonDelta {
+	text: string;
+	trend: 'up' | 'down' | 'flat';
+}
+
+// Delta between the current and previous period: a percentage when the
+// previous total is positive, "new" when it was zero and the current total
+// is positive, and "—" when both are zero.
+export function comparisonDelta(current: number, previous: number): ComparisonDelta {
+	if (previous === 0) {
+		if (current === 0) return { text: '—', trend: 'flat' };
+		return { text: 'new', trend: 'up' };
+	}
+	const rounded = Math.round(((current - previous) / previous) * 1000) / 10;
+	if (rounded === 0) return { text: '0%', trend: 'flat' };
+	return {
+		text: `${rounded > 0 ? '+' : ''}${rounded}%`,
+		trend: rounded > 0 ? 'up' : 'down'
+	};
+}
+
 // bucketTimeseries collapses daily rows so long ranges stay readable: daily up
 // to 90 days, weekly up to a year, monthly beyond. Buckets keep the chart to
 // roughly 30-60 points.
@@ -62,8 +93,15 @@ export function presetLabel(preset: RangePreset): string {
 // an empty bar instead of a gap. Weekly and monthly buckets clamp the fill to
 // the first data point: years of guaranteed-empty leading buckets add noise,
 // not information.
-export function bucketTimeseries(rows: TimeseriesRow[], from: string, to: string): TimeseriesRow[] {
-	if (rows.length === 0) return rows;
+export function bucketTimeseries(
+	rows: TimeseriesRow[],
+	from: string,
+	to: string,
+	// When set, the result is padded/truncated to exactly this many buckets
+	// anchored at `from`, so a previous-period series aligns index-by-index.
+	bucketCount?: number
+): TimeseriesRow[] {
+	if (rows.length === 0 && bucketCount === undefined) return rows;
 	// The backend swaps an inverted custom range; mirror that so the fill
 	// below always spans the data.
 	if (from > to) [from, to] = [to, from];
@@ -86,8 +124,8 @@ export function bucketTimeseries(rows: TimeseriesRow[], from: string, to: string
 	}
 
 	// Day buckets fill from the range start; longer buckets start at the
-	// first data point's bucket.
-	let key = bucket === 'day' ? from : keyOf(rows[0].day);
+	// first data point's bucket unless a fixed bucket count anchors them.
+	let key = bucket === 'day' ? from : bucketCount !== undefined ? keyOf(from) : keyOf(rows[0].day);
 	const step = bucket === 'day' ? 1 : bucket === 'week' ? 7 : 0;
 
 	const out: TimeseriesRow[] = [];
@@ -95,6 +133,46 @@ export function bucketTimeseries(rows: TimeseriesRow[], from: string, to: string
 		const r = byKey.get(key);
 		out.push({ code: '', day: key, visits: r?.visits ?? 0, unique_visitors: r?.unique_visitors ?? 0 });
 		key = bucket === 'month' ? monthOffset(key) : dayOffset(key, step);
+	}
+	if (bucketCount !== undefined) {
+		while (out.length < bucketCount) {
+			out.push({ code: '', day: key, visits: 0, unique_visitors: 0 });
+			key = bucket === 'month' ? monthOffset(key) : dayOffset(key, step);
+		}
+		if (out.length > bucketCount) out.length = bucketCount;
+	}
+	return out;
+}
+
+// fillDailySeries returns one zero-filled row per day in the inclusive range,
+// used for CSV export. For the All-time preset (from 1970) the fill starts at
+// the earliest day with data instead of generating decades of empty rows.
+export function fillDailySeries(
+	rows: TimeseriesRow[],
+	from: string,
+	to: string
+): { day: string; visits: number; unique_visitors: number }[] {
+	if (from > to) [from, to] = [to, from];
+	const byDay = new Map<string, { visits: number; unique_visitors: number }>();
+	for (const r of rows) {
+		const day = r.day.slice(0, 10);
+		const acc = byDay.get(day);
+		if (acc) {
+			acc.visits += r.visits;
+			acc.unique_visitors += r.unique_visitors;
+		} else {
+			byDay.set(day, { visits: r.visits, unique_visitors: r.unique_visitors });
+		}
+	}
+	if (from === '1970-01-01') {
+		const days = [...byDay.keys()].sort();
+		if (days.length === 0) return [];
+		from = days[0];
+	}
+	const out: { day: string; visits: number; unique_visitors: number }[] = [];
+	for (let day = from; day <= to; day = dayOffset(day, 1)) {
+		const r = byDay.get(day);
+		out.push({ day, visits: r?.visits ?? 0, unique_visitors: r?.unique_visitors ?? 0 });
 	}
 	return out;
 }

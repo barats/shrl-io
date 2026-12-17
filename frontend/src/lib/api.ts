@@ -46,6 +46,7 @@ export interface CreateLinkInput {
 	destination: string;
 	remark?: string;
 	forward_utm?: boolean;
+	expires_at?: string;
 }
 
 export const api = {
@@ -89,14 +90,22 @@ export const api = {
 		code: string,
 		destination: string,
 		remark = '',
-		forwardUtm = false
+		forwardUtm = false,
+		// undefined keeps the current expiry, null clears it, a timestamp sets it.
+		expiresAt: string | null | undefined = undefined
 	): Promise<Link> {
+		const body: Record<string, unknown> = {
+			destination,
+			remark,
+			forward_utm: forwardUtm
+		};
+		if (expiresAt !== undefined) body.expires_at = expiresAt;
 		return req<Link>(
 			`links/${encodeURIComponent(code)}`,
 			{
 				method: 'PATCH',
 				headers: { 'content-type': 'application/json' },
-				body: JSON.stringify({ destination, remark, forward_utm: forwardUtm })
+				body: JSON.stringify(body)
 			}
 		);
 	},
@@ -134,11 +143,13 @@ export const api = {
 		code: string,
 		dimension: string,
 		from?: string,
-		to?: string
+		to?: string,
+		limit?: number
 	): Promise<BreakdownResponse> {
 		const q = new URLSearchParams({ dimension });
 		if (from) q.set('from', from);
 		if (to) q.set('to', to);
+		if (limit !== undefined) q.set('limit', String(limit));
 		return req<BreakdownResponse>(`links/${encodeURIComponent(code)}/analytics/breakdowns?${q}`);
 	},
 

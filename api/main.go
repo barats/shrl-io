@@ -19,32 +19,32 @@ import (
 )
 
 type config struct {
-	addr            string
-	databaseURL     string
-	redisAddr       string
-	internalSecret  string
-	adminUsername   string
-	adminPassword   string
-	defaultBaseURL  string
-	codeLength      int
-	retentionDays   int
-	tokenTTL        time.Duration
-	warmInterval    time.Duration
+	addr           string
+	databaseURL    string
+	redisAddr      string
+	internalSecret string
+	adminUsername  string
+	adminPassword  string
+	defaultBaseURL string
+	codeLength     int
+	retentionDays  int
+	tokenTTL       time.Duration
+	warmInterval   time.Duration
 }
 
 func loadConfig() config {
 	return config{
-		addr:            env.Or("SHRL_API_ADDR", ":8080"),
-		databaseURL:     env.Or("SHRL_DATABASE_URL", "postgres://shrl:shrl@localhost:5432/shrl"),
-		redisAddr:       env.Or("SHRL_REDIS_ADDR", "localhost:6379"),
-		internalSecret:  env.Or("SHRL_API_INTERNAL_SECRET", "dev-internal-secret"),
-		adminUsername:   env.Or("SHRL_ADMIN_USERNAME", "admin"),
-		adminPassword:   os.Getenv("SHRL_ADMIN_PASSWORD"),
-		defaultBaseURL:  env.Or("SHRL_DEFAULT_BASE_URL", "http://localhost:8080"),
-		codeLength:      env.Int("SHRL_CODE_LENGTH", domain.DefaultCodeLength),
-		retentionDays:   env.Int("SHRL_RETENTION_DAYS", 365),
-		tokenTTL:        time.Duration(env.Int("SHRL_TOKEN_TTL", 86400)) * time.Second,
-		warmInterval:    5 * time.Minute,
+		addr:           env.Or("SHRL_API_ADDR", ":8080"),
+		databaseURL:    env.Or("SHRL_DATABASE_URL", "postgres://shrl:shrl@localhost:5432/shrl"),
+		redisAddr:      env.Or("SHRL_REDIS_ADDR", "localhost:6379"),
+		internalSecret: env.Or("SHRL_API_INTERNAL_SECRET", "dev-internal-secret"),
+		adminUsername:  env.Or("SHRL_ADMIN_USERNAME", "admin"),
+		adminPassword:  os.Getenv("SHRL_ADMIN_PASSWORD"),
+		defaultBaseURL: env.Or("SHRL_DEFAULT_BASE_URL", "http://localhost:8080"),
+		codeLength:     env.Int("SHRL_CODE_LENGTH", domain.DefaultCodeLength),
+		retentionDays:  env.Int("SHRL_RETENTION_DAYS", 365),
+		tokenTTL:       time.Duration(env.Int("SHRL_TOKEN_TTL", 86400)) * time.Second,
+		warmInterval:   5 * time.Minute,
 	}
 }
 
@@ -73,26 +73,18 @@ func main() {
 	teams := store.NewTeamStore(db)
 	invites := store.NewInviteStore(db)
 	settings := store.NewSettingStore(db)
-	if err := links.Migrate(ctx); err != nil {
-		log.Fatalf("migrate links: %v", err)
-	}
-	if err := analytics.Migrate(ctx); err != nil {
-		log.Fatalf("migrate analytics: %v", err)
-	}
-	if err := users.Migrate(ctx); err != nil {
-		log.Fatalf("migrate users: %v", err)
-	}
-	if err := baseURLs.Migrate(ctx); err != nil {
-		log.Fatalf("migrate base urls: %v", err)
-	}
-	if err := teams.Migrate(ctx); err != nil {
-		log.Fatalf("migrate teams: %v", err)
-	}
-	if err := invites.Migrate(ctx); err != nil {
-		log.Fatalf("migrate invites: %v", err)
-	}
-	if err := settings.Migrate(ctx); err != nil {
-		log.Fatalf("migrate settings: %v", err)
+	if err := dbutil.WithMigrationLock(ctx, db, func() error {
+		return errors.Join(
+			links.Migrate(ctx),
+			analytics.Migrate(ctx),
+			users.Migrate(ctx),
+			baseURLs.Migrate(ctx),
+			teams.Migrate(ctx),
+			invites.Migrate(ctx),
+			settings.Migrate(ctx),
+		)
+	}); err != nil {
+		log.Fatalf("migrate: %v", err)
 	}
 	bootstrapAdmin(ctx, users, cfg)
 	bootstrapBaseURLs(ctx, baseURLs, cfg)
@@ -277,6 +269,7 @@ func (s *server) linkJSON(r *http.Request, l *domain.Link) map[string]any {
 		"remark":      l.Remark,
 		"disabled":    l.Disabled,
 		"forward_utm": l.ForwardUTM,
+		"expires_at":  nil,
 		"created_by":  s.usernameByID(r, l.CreatedBy),
 		"team_id":     nil,
 		"created_at":  l.CreatedAt,
@@ -286,6 +279,9 @@ func (s *server) linkJSON(r *http.Request, l *domain.Link) map[string]any {
 		if t, err := s.teams.Get(r.Context(), *l.TeamID); err == nil {
 			out["team_id"] = t.Ref
 		}
+	}
+	if l.ExpiresAt != nil {
+		out["expires_at"] = l.ExpiresAt.UTC()
 	}
 	return out
 }
@@ -307,12 +303,17 @@ func (s *server) writeLinks(w http.ResponseWriter, r *http.Request, links []doma
 // scoped to a Team (teamID non-nil) or Personal (teamID nil).
 func (s *server) createLinkInScope(w http.ResponseWriter, r *http.Request, teamID *int64) {
 	var req struct {
-		BaseURL     string `json:"base_url"`
-		Destination string `json:"destination"`
-		Remark      string `json:"remark"`
-		ForwardUTM  bool   `json:"forward_utm"`
+		BaseURL     string              `json:"base_url"`
+		Destination string              `json:"destination"`
+		Remark      string              `json:"remark"`
+		ForwardUTM  bool                `json:"forward_utm"`
+		ExpiresAt   domain.OptionalTime `json:"expires_at"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		if errors.Is(err, domain.ErrInvalidOptionalTime) {
+			writeError(w, http.StatusBadRequest, err.Error())
+			return
+		}
 		writeError(w, http.StatusBadRequest, "invalid request body")
 		return
 	}
@@ -321,6 +322,7 @@ func (s *server) createLinkInScope(w http.ResponseWriter, r *http.Request, teamI
 		Destination: req.Destination,
 		Remark:      req.Remark,
 		ForwardUTM:  req.ForwardUTM,
+		ExpiresAt:   req.ExpiresAt.Value,
 	})
 	if err != nil {
 		s.writeServiceError(w, err)
@@ -357,8 +359,15 @@ func (s *server) updateLink(w http.ResponseWriter, r *http.Request) {
 		Remark      string `json:"remark"`
 		// Pointer so a client that omits forward_utm keeps the current value.
 		ForwardUTM *bool `json:"forward_utm"`
+		// Three-state so an omitted expires_at keeps the current expiry and
+		// an explicit null clears it.
+		ExpiresAt domain.OptionalTime `json:"expires_at"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		if errors.Is(err, domain.ErrInvalidOptionalTime) {
+			writeError(w, http.StatusBadRequest, err.Error())
+			return
+		}
 		writeError(w, http.StatusBadRequest, "invalid request body")
 		return
 	}
@@ -366,6 +375,7 @@ func (s *server) updateLink(w http.ResponseWriter, r *http.Request) {
 		Destination: req.Destination,
 		Remark:      req.Remark,
 		ForwardUTM:  req.ForwardUTM,
+		ExpiresAt:   req.ExpiresAt,
 	})
 	if err != nil {
 		s.writeServiceError(w, err)

@@ -3,6 +3,7 @@
 	import { goto } from '$app/navigation';
 	import { api } from '$lib/api';
 	import BreakdownDialog, { type BreakdownSection } from '$lib/components/BreakdownDialog.svelte';
+	import ComparisonDelta from '$lib/components/ComparisonDelta.svelte';
 	import RangeSelect from '$lib/components/RangeSelect.svelte';
 	import RankCard from '$lib/components/RankCard.svelte';
 	import Sparkline from '$lib/components/Sparkline.svelte';
@@ -14,20 +15,24 @@
 	import { Card, CardContent, CardHeader, CardTitle } from '$lib/components/ui/card';
 	import { Skeleton } from '$lib/components/ui/skeleton';
 	import { countryLabel } from '$lib/countries';
+	import { downloadCsv } from '$lib/csv';
 	import {
 		bucketTimeseries,
+		fillDailySeries,
 		isRangePreset,
 		presetLabel,
+		previousRange,
 		rangeForPreset,
 		type DateRange,
 		type RangePreset
 	} from '$lib/dashboard';
 	import type { DashboardBreakdownItem, DashboardStats, DashboardTopLink } from '$lib/types';
-	import { Link2, Plus, TriangleAlert } from '@lucide/svelte';
+	import { Download, Link2, Plus, TriangleAlert } from '@lucide/svelte';
 
 	const RANGE_KEY = 'shrl:range:preset';
 
 	let data = $state<DashboardStats | null>(null);
+	let previous = $state<DashboardStats | null>(null);
 	let range = $state<DateRange>(rangeForPreset('7d'));
 	let loading = $state(true);
 	let error = $state('');
@@ -61,8 +66,20 @@
 
 	async function load(r: DateRange) {
 		error = '';
+		const pr = previousRange(r);
 		try {
-			data = await api.getDashboard(r.from, r.to);
+			if (pr) {
+				const [current, prev] = await Promise.all([
+					api.getDashboard(r.from, r.to),
+					// A failed previous-period fetch hides comparison only.
+					api.getDashboard(pr.from, pr.to).catch(() => null)
+				]);
+				data = current;
+				previous = prev;
+			} else {
+				data = await api.getDashboard(r.from, r.to);
+				previous = null;
+			}
 		} catch (e) {
 			error = (e as Error).message;
 		} finally {
@@ -85,11 +102,25 @@
 		goto(url.pathname + url.search, { reset: false });
 	}
 
+	function exportTimeseries() {
+		const rows = fillDailySeries(data?.timeseries ?? [], range.from, range.to);
+		downloadCsv(
+			`shrl-visits-${range.from}_${range.to}.csv`,
+			['day', 'visits', 'unique_visitors'],
+			rows.map((r) => [r.day, r.visits, r.unique_visitors])
+		);
+	}
+
 	const visitsCard = $derived(
 		range.preset === 'all' ? (data?.lifetime_visits ?? 0) : (data?.window_visits ?? 0)
 	);
 
 	const chartRows = $derived(bucketTimeseries(data?.timeseries ?? [], range.from, range.to));
+	const comparisonRows = $derived.by(() => {
+		const pr = previousRange(range);
+		if (!pr || !previous || chartRows.length === 0) return undefined;
+		return bucketTimeseries(previous.timeseries, pr.from, pr.to, chartRows.length);
+	});
 
 	function topItems(links: DashboardTopLink[]): DashboardBreakdownItem[] {
 		return links.map((l) => ({
@@ -157,6 +188,22 @@
 			valueFormatter: (v, sub) => (sub === 'country' ? countryLabel(v) : v),
 			fetcher: async (sub) => ({
 				items: (await api.getStatsBreakdowns(sub ?? 'country', range.from, range.to, 0)).items
+			})
+		},
+		{
+			id: 'campaigns',
+			label: 'Campaigns',
+			children: [
+				{ id: 'utm_source', label: 'UTM source' },
+				{ id: 'utm_medium', label: 'UTM medium' },
+				{ id: 'utm_campaign', label: 'UTM campaign' },
+				{ id: 'utm_term', label: 'UTM term' },
+				{ id: 'utm_content', label: 'UTM content' },
+				{ id: 'utm_id', label: 'UTM id' }
+			],
+			fetcher: async (sub) => ({
+				items: (await api.getStatsBreakdowns(sub ?? 'utm_source', range.from, range.to, 0))
+					.items
 			})
 		}
 	];
@@ -229,6 +276,9 @@
 				<CardContent class="pt-0">
 					<p class="text-2xl font-semibold">{visitsCard}</p>
 					<p class="text-xs text-foreground/70">{presetLabel(range.preset)}</p>
+					{#if range.preset !== 'all' && previous}
+						<ComparisonDelta current={data.window_visits} previous={previous.window_visits} />
+					{/if}
 					{#if data.timeseries.length > 1}
 						<Sparkline rows={data.timeseries} class="mt-3 h-6 w-full text-primary" />
 					{/if}
@@ -241,6 +291,9 @@
 				<CardContent class="pt-0">
 					<p class="text-2xl font-semibold">{data.window_uniques}</p>
 					<p class="text-xs text-muted-foreground">{presetLabel(range.preset)}</p>
+					{#if range.preset !== 'all' && previous}
+						<ComparisonDelta current={data.window_uniques} previous={previous.window_uniques} />
+					{/if}
 				</CardContent>
 			</Card>
 			<Card>
@@ -271,14 +324,17 @@
 
 		<!-- Row 2: visits & visitors chart -->
 		<Card>
-			<CardHeader>
+			<CardHeader class="flex flex-row items-center justify-between gap-3">
 				<CardTitle>Visits & Visitors ({presetLabel(range.preset)})</CardTitle>
+				<Button variant="outline" size="sm" class="gap-2" disabled={!data} onclick={exportTimeseries}>
+					<Download class="size-4" /> Export CSV
+				</Button>
 			</CardHeader>
 			<CardContent>
 				{#if chartRows.length === 0}
 					<VisitsEmptyState />
 				{:else}
-					<StatsChart rows={chartRows} />
+					<StatsChart rows={chartRows} comparison={comparisonRows} />
 				{/if}
 			</CardContent>
 		</Card>
@@ -335,5 +391,6 @@
 <BreakdownDialog
 	open={dialogOpen}
 	config={dialogConfig}
+	exportRange={{ from: range.from, to: range.to }}
 	onclose={() => (dialogOpen = false)}
 />

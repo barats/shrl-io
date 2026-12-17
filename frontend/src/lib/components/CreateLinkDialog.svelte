@@ -12,6 +12,7 @@
 		SelectItem,
 		SelectTrigger
 	} from '$lib/components/ui/select';
+	import { localInputToUTC } from '$lib/utils';
 	import { Plus, TriangleAlert } from '@lucide/svelte';
 
 	let {
@@ -32,6 +33,7 @@
 	let createDestination = $state('');
 	let createRemark = $state('');
 	let createForwardUTM = $state(false);
+	let createExpiresAt = $state('');
 	let creating = $state(false);
 	let error = $state('');
 
@@ -41,6 +43,7 @@
 		createDestination = '';
 		createRemark = '';
 		createForwardUTM = false;
+		createExpiresAt = '';
 		error = '';
 	});
 
@@ -52,7 +55,8 @@
 				base_url: createBaseURL,
 				destination: createDestination,
 				remark: createRemark || undefined,
-				forward_utm: createForwardUTM
+				forward_utm: createForwardUTM,
+				expires_at: localInputToUTC(createExpiresAt)
 			};
 			if (teamId !== undefined) {
 				await api.createTeamLink(teamId, input);
@@ -121,6 +125,15 @@
 					bind:value={createRemark}
 					placeholder="What this Link is for"
 				/>
+			</div>
+			<div class="space-y-2">
+				<Label for="dlg-expires-at">Expires at (optional)</Label>
+				<Input
+					id="dlg-expires-at"
+					type="datetime-local"
+					bind:value={createExpiresAt}
+				/>
+				<p class="text-xs text-muted-foreground">Local time. Leave empty for no expiry.</p>
 			</div>
 			<div class="flex items-start gap-2">
 				<Checkbox id="dlg-forward-utm" bind:checked={createForwardUTM} class="mt-0.5" />
