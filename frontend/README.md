@@ -4,7 +4,7 @@ The SvelteKit admin UI for [shrl.io](https://shrl.io): signs a `User` in,
 lets them manage their `Link`s, and renders analytics. It is one service in a
 Go + Svelte stack — see the [root README](../README.md) for the full
 architecture, and [`CONTEXT.md`](../CONTEXT.md) for the domain vocabulary
-(`Link`, `Code`, `Destination`, `Hostname`, `Team`, `Visit`, …) used here.
+(`Link`, `Code`, `Destination`, `Base URL`, `Team`, `Visit`, …) used here.
 
 This is a **private admin surface**: every route except `/login` and the
 static assets requires a session (see `src/hooks.server.ts`) and `robots.txt`
@@ -42,7 +42,7 @@ Environment variables (see the *Frontend* section of the root
 |---------------------------|------------------------------------------------|
 | `SHRL_API_URL`            | Internal API address the UI proxies to         |
 | `SHRL_API_INTERNAL_SECRET`| Shared secret the Internal API demands         |
-| `SHRL_DEFAULT_HOSTNAME`   | Hostname pre-selected when creating a Link     |
+| `SHRL_DEFAULT_BASE_URL`   | Base URL pre-selected when creating a Link     |
 | `SHRL_SESSION_SECRET`     | HMAC secret for signing UI session cookies     |
 | `SHRL_SESSION_TTL`        | UI session cookie lifetime in seconds          |
 | `SHRL_COOKIE_SECURE`      | Send the session cookie over TLS only          |

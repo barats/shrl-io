@@ -12,6 +12,8 @@
 
 [![CI](https://github.com/barats/shrl-io/actions/workflows/ci.yml/badge.svg)](https://github.com/barats/shrl-io/actions/workflows/ci.yml)
 [![Release](https://github.com/barats/shrl-io/actions/workflows/release.yml/badge.svg)](https://github.com/barats/shrl-io/actions/workflows/release.yml)
+[![Latest release](https://img.shields.io/github/v/release/barats/shrl-io)](https://github.com/barats/shrl-io/releases/latest)
+[![Website](https://img.shields.io/badge/website-shrl.io-blue)](https://shrl.io)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![pre-1.0](https://img.shields.io/badge/status-pre--1.0-orange)](#security)
 
@@ -51,14 +53,30 @@ teams and individuals who want full control over their link data.
   an API key, rate-limited per key and per IP, and the redirector rate-limits
   per IP and per Link.
 
+### Quick start
+
+Bring up the full stack with prebuilt `linux/amd64` / `linux/arm64` images:
+
+```sh
+curl -O https://raw.githubusercontent.com/barats/shrl-io/main/compose.yaml
+export SHRL_API_INTERNAL_SECRET="$(openssl rand -hex 32)"
+export SHRL_SESSION_SECRET="$(openssl rand -hex 32)"
+podman compose up -d
+```
+
+Open <http://localhost:8082> and sign in as `admin` with the
+`SHRL_ADMIN_PASSWORD` you exported, or the random password printed once to
+the api service logs. For HTTPS, pinning releases, and upgrade notes, see
+[Production](#production).
+
 ## Screenshots
 
 <p align="center">
   <a href="https://github.com/barats/shrl-io/raw/main/docs/screenshots/dashboard.png">
-    <img src="docs/screenshots/dashboard.png" alt="Dashboard with a 14-day traffic chart, top links, sources, environment, location, and a world map of visitor countries" width="28%">
+    <img src="docs/screenshots/dashboard.png" alt="Dashboard with a 14-day traffic chart, top links, sources, environment, location, and a world map of visitor countries" width="46%">
   </a>
   <a href="https://github.com/barats/shrl-io/raw/main/docs/screenshots/link-detail.png">
-    <img src="docs/screenshots/link-detail.png" alt="Link detail with lifetime analytics, per-day chart, breakdowns, campaigns, and QR code" width="28%">
+    <img src="docs/screenshots/link-detail.png" alt="Link detail with lifetime analytics, per-day chart, breakdowns, campaigns, and QR code" width="46%">
   </a>
 </p>
 
@@ -580,6 +598,27 @@ and the words to avoid.
   [shrl.io/docs/config](https://shrl.io/docs/config) from the
   [Configuration](#configuration) and [Production](#production) sections below.
 - Architecture decision records (ADRs) live in [`docs/adr/`](docs/adr/).
+
+## Contributing
+
+Contributions, bug reports, and feature ideas are welcome — use
+[GitHub Discussions](https://github.com/barats/shrl-io/discussions) for
+questions and ideas, and open an issue for bugs or concrete proposals.
+Bug reports with a reproduction are especially helpful; report
+security-sensitive findings privately as described under
+[Reporting a vulnerability](#reporting-a-vulnerability).
+
+For code changes, run the backend and frontend checks before opening a pull
+request:
+
+```sh
+go build ./... && go vet ./... && go test ./...
+cd frontend && npm ci && npm run check && npm run build
+```
+
+See [Development](#development) for running the full stack locally and
+[`CONTEXT.md`](CONTEXT.md) for the domain vocabulary used throughout the
+codebase.
 
 ## License
 
