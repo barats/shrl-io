@@ -13,6 +13,7 @@
 	import BreakdownDialog, {
 		type BreakdownSection
 	} from '$lib/components/BreakdownDialog.svelte';
+	import ComparisonDelta from '$lib/components/ComparisonDelta.svelte';
 	import ConfirmDialog, { type ConfirmRequest } from '$lib/components/ConfirmDialog.svelte';
 	import RangeSelect from '$lib/components/RangeSelect.svelte';
 	import RankCard from '$lib/components/RankCard.svelte';
@@ -25,6 +26,7 @@
 		bucketTimeseries,
 		isRangePreset,
 		presetLabel,
+		previousRange,
 		rangeForPreset,
 		type DateRange,
 		type RangePreset
@@ -86,6 +88,8 @@
 
 	let analytics = $state<AnalyticsResponse | null>(null);
 	let timeseries = $state<TimeseriesRow[]>([]);
+	let prevAnalytics = $state<AnalyticsResponse | null>(null);
+	let prevTimeseries = $state<TimeseriesRow[]>([]);
 	let analyticsLoading = $state(true);
 	let analyticsError = $state('');
 
@@ -175,7 +179,7 @@
 			next = rangeForPreset(p);
 		}
 		range = next;
-		loadAnalytics(next.from, next.to);
+		loadAnalytics(next);
 	});
 
 	onMount(async () => {
@@ -233,7 +237,7 @@
 		return items;
 	}
 
-	async function loadAnalytics(from: string, to: string) {
+	async function loadAnalytics(r: DateRange) {
 		analyticsLoading = true;
 		analyticsError = '';
 		// Invalidate any in-flight per-tab fetches; the refetch owns all four
@@ -242,14 +246,22 @@
 		envSeq++;
 		locSeq++;
 		campSeq++;
+		const pr = previousRange(r);
+		const prevReq = pr
+			? Promise.all([
+					api.getAnalytics(code, pr.from, pr.to),
+					api.getTimeseries(code, pr.from, pr.to)
+				]).catch(() => null)
+			: Promise.resolve(null);
 		try {
-			const [a, ts, src, env, loc, camp] = await Promise.all([
-				api.getAnalytics(code, from, to),
-				api.getTimeseries(code, from, to),
-				loadDimension('referrer', from, to),
-				loadDimension(envTab, from, to),
-				loadDimension(locTab, from, to),
-				loadDimension(campaignTab, from, to)
+			const [a, ts, src, env, loc, camp, prev] = await Promise.all([
+				api.getAnalytics(code, r.from, r.to),
+				api.getTimeseries(code, r.from, r.to),
+				loadDimension('referrer', r.from, r.to),
+				loadDimension(envTab, r.from, r.to),
+				loadDimension(locTab, r.from, r.to),
+				loadDimension(campaignTab, r.from, r.to),
+				prevReq
 			]);
 			analytics = a;
 			timeseries = ts;
@@ -257,6 +269,8 @@
 			envItems = env;
 			locItems = loc;
 			campaignItems = camp;
+			prevAnalytics = prev?.[0] ?? null;
+			prevTimeseries = prev?.[1] ?? [];
 		} catch (e) {
 			analyticsError = (e as Error).message;
 		} finally {
@@ -447,6 +461,15 @@
 		Math.max(1, Math.round((Date.parse(range.to) - Date.parse(range.from)) / 86_400_000) + 1)
 	);
 	const visitsPerDay = $derived(Math.round((totalVisits / spanDays) * 10) / 10);
+	const prevVisitsPerDay = $derived(
+		prevAnalytics ? Math.round((prevAnalytics.window.visits / spanDays) * 10) / 10 : 0
+	);
+	const chartRows = $derived(bucketTimeseries(timeseries, range.from, range.to));
+	const comparisonRows = $derived.by(() => {
+		const pr = previousRange(range);
+		if (!pr || !prevAnalytics || chartRows.length === 0) return undefined;
+		return bucketTimeseries(prevTimeseries, pr.from, pr.to, chartRows.length);
+	});
 </script>
 
 <svelte:head>
@@ -721,6 +744,9 @@
 							{analyticsLoading && !analytics ? '…' : totalVisits}
 						</p>
 						<p class="text-xs text-muted-foreground">{presetLabel(range.preset)}</p>
+						{#if range.preset !== 'all' && prevAnalytics}
+							<ComparisonDelta current={totalVisits} previous={prevAnalytics.window.visits} />
+						{/if}
 					</CardContent>
 				</Card>
 				<Card>
@@ -734,6 +760,12 @@
 							{analyticsLoading && !analytics ? '…' : totalUniques}
 						</p>
 						<p class="text-xs text-muted-foreground">{presetLabel(range.preset)}</p>
+						{#if range.preset !== 'all' && prevAnalytics}
+							<ComparisonDelta
+								current={totalUniques}
+								previous={prevAnalytics.window.unique_visitors}
+							/>
+						{/if}
 					</CardContent>
 				</Card>
 				<Card>
@@ -747,6 +779,9 @@
 							{analyticsLoading && !analytics ? '…' : visitsPerDay}
 						</p>
 						<p class="text-xs text-muted-foreground">Average in range</p>
+						{#if range.preset !== 'all' && prevAnalytics}
+							<ComparisonDelta current={visitsPerDay} previous={prevVisitsPerDay} />
+						{/if}
 					</CardContent>
 				</Card>
 			</div>
@@ -761,7 +796,7 @@
 					{:else if totalVisits === 0}
 						<VisitsEmptyState scope="link" />
 					{:else}
-						<StatsChart rows={bucketTimeseries(timeseries, range.from, range.to)} />
+						<StatsChart rows={chartRows} comparison={comparisonRows} />
 					{/if}
 				</CardContent>
 			</Card>

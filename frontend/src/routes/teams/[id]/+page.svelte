@@ -3,6 +3,7 @@
 	import { page } from '$app/state';
 	import { api } from '$lib/api';
 	import BreakdownDialog, { type BreakdownSection } from '$lib/components/BreakdownDialog.svelte';
+	import ComparisonDelta from '$lib/components/ComparisonDelta.svelte';
 	import RangeSelect from '$lib/components/RangeSelect.svelte';
 	import RankCard from '$lib/components/RankCard.svelte';
 	import Sparkline from '$lib/components/Sparkline.svelte';
@@ -14,6 +15,7 @@
 		bucketTimeseries,
 		isRangePreset,
 		presetLabel,
+		previousRange,
 		rangeForPreset,
 		type DateRange,
 		type RangePreset
@@ -29,6 +31,7 @@
 	const teamId = $derived(page.params.id ?? '');
 
 	let data = $state<DashboardStats | null>(null);
+	let previous = $state<DashboardStats | null>(null);
 	let range = $state<DateRange>(rangeForPreset('7d'));
 	let loading = $state(true);
 	let error = $state('');
@@ -62,8 +65,20 @@
 
 	async function load(r: DateRange) {
 		error = '';
+		const pr = previousRange(r);
 		try {
-			data = await api.getTeamDashboard(teamId, r.from, r.to);
+			if (pr) {
+				const [current, prev] = await Promise.all([
+					api.getTeamDashboard(teamId, r.from, r.to),
+					// A failed previous-period fetch hides comparison only.
+					api.getTeamDashboard(teamId, pr.from, pr.to).catch(() => null)
+				]);
+				data = current;
+				previous = prev;
+			} else {
+				data = await api.getTeamDashboard(teamId, r.from, r.to);
+				previous = null;
+			}
 		} catch (e) {
 			error = (e as Error).message;
 		} finally {
@@ -91,6 +106,11 @@
 	);
 
 	const chartRows = $derived(bucketTimeseries(data?.timeseries ?? [], range.from, range.to));
+	const comparisonRows = $derived.by(() => {
+		const pr = previousRange(range);
+		if (!pr || !previous || chartRows.length === 0) return undefined;
+		return bucketTimeseries(previous.timeseries, pr.from, pr.to, chartRows.length);
+	});
 
 	function topItems(links: DashboardTopLink[]): DashboardBreakdownItem[] {
 		return links.map((l) => ({
@@ -234,6 +254,9 @@
 				<CardContent class="pt-0">
 					<p class="text-2xl font-semibold">{visitsCard}</p>
 					<p class="text-xs text-foreground/70">{presetLabel(range.preset)}</p>
+					{#if range.preset !== 'all' && previous}
+						<ComparisonDelta current={data.window_visits} previous={previous.window_visits} />
+					{/if}
 					{#if data.timeseries.length > 1}
 						<Sparkline rows={data.timeseries} class="mt-3 h-6 w-full text-primary" />
 					{/if}
@@ -246,6 +269,9 @@
 				<CardContent class="pt-0">
 					<p class="text-2xl font-semibold">{data.window_uniques}</p>
 					<p class="text-xs text-muted-foreground">{presetLabel(range.preset)}</p>
+					{#if range.preset !== 'all' && previous}
+						<ComparisonDelta current={data.window_uniques} previous={previous.window_uniques} />
+					{/if}
 				</CardContent>
 			</Card>
 			<Card>
@@ -283,7 +309,7 @@
 				{#if chartRows.length === 0}
 					<VisitsEmptyState />
 				{:else}
-					<StatsChart rows={chartRows} />
+					<StatsChart rows={chartRows} comparison={comparisonRows} />
 				{/if}
 			</CardContent>
 		</Card>

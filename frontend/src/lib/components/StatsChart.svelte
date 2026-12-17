@@ -15,7 +15,14 @@
 
 	Chart.register(BarController, BarElement, CategoryScale, LinearScale, Tooltip, Legend);
 
-	let { rows }: { rows: TimeseriesRow[] } = $props();
+	let {
+		rows,
+		comparison = undefined
+	}: {
+		rows: TimeseriesRow[];
+		// Previous-period buckets aligned index-by-index with rows.
+		comparison?: TimeseriesRow[];
+	} = $props();
 
 	let canvas = $state<HTMLCanvasElement | null>(null);
 	let chart: Chart | null = null;
@@ -58,6 +65,12 @@
 							label: 'Visitors',
 							data: [],
 							backgroundColor: themeColor('--muted-foreground', 0.45),
+							borderRadius: 3
+						},
+						{
+							label: 'Previous visits',
+							data: [],
+							backgroundColor: themeColor('--primary', 0.25),
 							borderRadius: 3
 						}
 					]
@@ -103,6 +116,9 @@
 		chart.data.labels = rows.map((r) => shortDay(r.day));
 		chart.data.datasets[0].data = rows.map((r) => r.visits);
 		chart.data.datasets[1].data = rows.map((r) => r.unique_visitors);
+		chart.data.datasets[2].data = comparison
+			? rows.map((_, i) => comparison[i]?.visits ?? 0)
+			: [];
 		chart.update();
 	});
 
@@ -120,6 +136,7 @@
 		if (!chart) return;
 		chart.data.datasets[0].backgroundColor = themeColor('--primary', 0.85);
 		chart.data.datasets[1].backgroundColor = themeColor('--muted-foreground', 0.45);
+		chart.data.datasets[2].backgroundColor = themeColor('--primary', 0.25);
 		const tickColor = themeColor('--muted-foreground', 0.8);
 		const gridColor = themeColor('--border', 0.5);
 		if (chart.options.scales?.x?.ticks) chart.options.scales.x.ticks.color = tickColor;
@@ -142,6 +159,12 @@
 				<span class="size-2.5 rounded-sm bg-muted-foreground/45"></span>
 				Visitors
 			</span>
+			{#if comparison}
+				<span class="inline-flex items-center gap-1.5">
+					<span class="size-2.5 rounded-sm bg-primary/25"></span>
+					Previous visits
+				</span>
+			{/if}
 		</div>
 		<div class="h-60 w-full">
 			<canvas bind:this={canvas}></canvas>
