@@ -36,9 +36,10 @@ teams and individuals who want full control over their link data.
   never stored — only derived **Locations** and aggregate counts.
 - ⚡ **Blazing fast**: Redis-backed redirects with sub-millisecond response
   times; the database never sits on the redirect hot path.
-- 📊 **Rich analytics**: visits, unique **Visitors**, daily time series, and
-  breakdowns by referrer, device, OS, browser, country, region, city, and the
-  six UTM parameters — with optional per-link forwarding to the Destination.
+- 📊 **Rich analytics**: visits, unique **Visitors**, daily time series with
+  previous-period comparison, CSV export, and breakdowns by referrer, device,
+  OS, browser, country, region, city, and the six UTM parameters — with
+  optional per-link forwarding to the Destination.
 - 🏠 **Simple to self-host**: prebuilt images on ghcr.io and one
   `podman compose up -d` bring up the whole stack; no external accounts
   required (GeoIP attribution is optional).
@@ -80,8 +81,8 @@ teams and individuals who want full control over their link data.
 - **QR codes**: every Link's detail page shows a QR code for its short URL,
   generated entirely in the browser and downloadable as a 1024px PNG — no
   server round-trip.
-- **Full lifecycle**: create, list, get, update the Destination, disable,
-  enable, or delete a Link.
+- **Full lifecycle**: create, list, get, update the Destination and expiry,
+  disable, enable, or delete a Link.
 - **Disabled** Links return 404 from the redirector (reversible — the Link and
   its data are preserved). A **Delete**d Link's Code is never automatically
   reused.
@@ -99,6 +100,14 @@ teams and individuals who want full control over their link data.
   breakdowns per dimension.
 - **Dimensions**: `referrer`, `device`, `os`, `browser`, `country`, `region`,
   `city`, and the six `utm_*` parameters.
+- **Period comparison**: headline cards show the delta against the
+  equal-length period immediately before the selected range, and the chart
+  overlays a muted previous-visits series; All-time hides comparison.
+- **CSV export**: download the daily time series or any breakdown table as
+  RFC 4180 CSV from the browser; breakdown exports fetch every row.
+- **Campaign breakdowns**: the personal and team dashboards include a
+  Campaigns section with all six UTM dimensions, and Link detail shows all six
+  UTM dimensions.
 - **Geographic map**: a country map view of visits on the dashboard, team
   dashboard, and each Link's detail page, with a top-countries list (data
   requires GeoIP attribution).
@@ -129,9 +138,14 @@ teams and individuals who want full control over their link data.
   generated temporary one (shown once); the User must change it on their next
   sign-in before using the instance. There is no SMTP-based reset.
 - **Link management**: each User sees and manages their own Links, across every
-  Base URL: create, edit the Destination, disable/enable, and delete.
-- **Analytics view**: lifetime and window totals, a daily visits chart, and
-  top-N breakdowns with a dimension picker.
+  Base URL: create, edit the Destination and expiry (entered in local time,
+  stored as UTC, clearable), disable/enable, and delete. Expired Links show an
+  Expired badge in the list and detail views.
+- **Analytics view**: lifetime and window totals with previous-period deltas,
+  a daily visits chart with a previous-period overlay, top-N breakdowns with a
+  dimension picker (including Campaigns and all six UTM dimensions), and CSV
+  export for the chart and breakdown tables. Link detail offers the same
+  analytics scoped to one Link.
 
 ### Teams
 
@@ -143,8 +157,9 @@ teams and individuals who want full control over their link data.
   **Invite Codes** and share them out of band; a User joins a Team by entering
   the code. Only an Admin adds members directly (by username).
 - **Team dashboard**: each Team page lists members, invite codes (for owners),
-  and the Team's Links (labeled `base_url/code`); Team Links have their own detail
-  page with analytics.
+  and the Team's Links (labeled `base_url/code`); the team dashboard has the
+  same comparison, CSV export, and Campaign breakdowns as the personal
+  dashboard, and Team Links have their own detail page with analytics.
 
 ### Settings (admin)
 
