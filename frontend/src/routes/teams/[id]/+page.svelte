@@ -11,8 +11,10 @@
 	import VisitsEmptyState from '$lib/components/VisitsEmptyState.svelte';
 	import WorldMap from '$lib/components/WorldMap.svelte';
 	import { countryLabel } from '$lib/countries';
+	import { downloadCsv } from '$lib/csv';
 	import {
 		bucketTimeseries,
+		fillDailySeries,
 		isRangePreset,
 		presetLabel,
 		previousRange,
@@ -24,7 +26,7 @@
 	import { Button } from '$lib/components/ui/button';
 	import { Card, CardContent, CardHeader, CardTitle } from '$lib/components/ui/card';
 	import { Skeleton } from '$lib/components/ui/skeleton';
-	import { Link2, Plus, TriangleAlert } from '@lucide/svelte';
+	import { Download, Link2, Plus, TriangleAlert } from '@lucide/svelte';
 	import type { DashboardBreakdownItem, DashboardStats, DashboardTopLink } from '$lib/types';
 
 	const RANGE_KEY = 'shrl:range:preset';
@@ -99,6 +101,15 @@
 			localStorage.setItem(RANGE_KEY, r.preset);
 		}
 		goto(url.pathname + url.search, { reset: false });
+	}
+
+	function exportTimeseries() {
+		const rows = fillDailySeries(data?.timeseries ?? [], range.from, range.to);
+		downloadCsv(
+			`shrl-visits-${range.from}_${range.to}.csv`,
+			['day', 'visits', 'unique_visitors'],
+			rows.map((r) => [r.day, r.visits, r.unique_visitors])
+		);
 	}
 
 	const visitsCard = $derived(
@@ -302,8 +313,11 @@
 
 		<!-- Row 2: visits & visitors chart -->
 		<Card>
-			<CardHeader>
+			<CardHeader class="flex flex-row items-center justify-between gap-3">
 				<CardTitle>Visits & Visitors ({presetLabel(range.preset)})</CardTitle>
+				<Button variant="outline" size="sm" class="gap-2" disabled={!data} onclick={exportTimeseries}>
+					<Download class="size-4" /> Export CSV
+				</Button>
 			</CardHeader>
 			<CardContent>
 				{#if chartRows.length === 0}
@@ -363,4 +377,9 @@
 	{/if}
 </div>
 
-<BreakdownDialog open={dialogOpen} config={dialogConfig} onclose={() => (dialogOpen = false)} />
+<BreakdownDialog
+	open={dialogOpen}
+	config={dialogConfig}
+	exportRange={{ from: range.from, to: range.to }}
+	onclose={() => (dialogOpen = false)}
+/>

@@ -143,11 +143,13 @@ export const api = {
 		code: string,
 		dimension: string,
 		from?: string,
-		to?: string
+		to?: string,
+		limit?: number
 	): Promise<BreakdownResponse> {
 		const q = new URLSearchParams({ dimension });
 		if (from) q.set('from', from);
 		if (to) q.set('to', to);
+		if (limit !== undefined) q.set('limit', String(limit));
 		return req<BreakdownResponse>(`links/${encodeURIComponent(code)}/analytics/breakdowns?${q}`);
 	},
 
