@@ -355,7 +355,10 @@
 			children: [
 				{ id: 'utm_source', label: 'UTM source' },
 				{ id: 'utm_medium', label: 'UTM medium' },
-				{ id: 'utm_campaign', label: 'UTM campaign' }
+				{ id: 'utm_campaign', label: 'UTM campaign' },
+				{ id: 'utm_term', label: 'UTM term' },
+				{ id: 'utm_content', label: 'UTM content' },
+				{ id: 'utm_id', label: 'UTM id' }
 			],
 			fetcher: async (sub) => ({
 				items: await loadDimension(sub ?? 'utm_source', range.from, range.to, 0)
@@ -865,7 +868,10 @@
 					tabs={[
 						{ id: 'utm_source', label: 'source' },
 						{ id: 'utm_medium', label: 'medium' },
-						{ id: 'utm_campaign', label: 'campaign' }
+						{ id: 'utm_campaign', label: 'campaign' },
+						{ id: 'utm_term', label: 'term' },
+						{ id: 'utm_content', label: 'content' },
+						{ id: 'utm_id', label: 'id' }
 					]}
 					active={campaignTab}
 					onTabChange={changeCampaignTab}

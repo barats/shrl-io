@@ -189,6 +189,22 @@
 			fetcher: async (sub) => ({
 				items: (await api.getStatsBreakdowns(sub ?? 'country', range.from, range.to, 0)).items
 			})
+		},
+		{
+			id: 'campaigns',
+			label: 'Campaigns',
+			children: [
+				{ id: 'utm_source', label: 'UTM source' },
+				{ id: 'utm_medium', label: 'UTM medium' },
+				{ id: 'utm_campaign', label: 'UTM campaign' },
+				{ id: 'utm_term', label: 'UTM term' },
+				{ id: 'utm_content', label: 'UTM content' },
+				{ id: 'utm_id', label: 'UTM id' }
+			],
+			fetcher: async (sub) => ({
+				items: (await api.getStatsBreakdowns(sub ?? 'utm_source', range.from, range.to, 0))
+					.items
+			})
 		}
 	];
 
