@@ -144,6 +144,39 @@ export function bucketTimeseries(
 	return out;
 }
 
+// fillDailySeries returns one zero-filled row per day in the inclusive range,
+// used for CSV export. For the All-time preset (from 1970) the fill starts at
+// the earliest day with data instead of generating decades of empty rows.
+export function fillDailySeries(
+	rows: TimeseriesRow[],
+	from: string,
+	to: string
+): { day: string; visits: number; unique_visitors: number }[] {
+	if (from > to) [from, to] = [to, from];
+	const byDay = new Map<string, { visits: number; unique_visitors: number }>();
+	for (const r of rows) {
+		const day = r.day.slice(0, 10);
+		const acc = byDay.get(day);
+		if (acc) {
+			acc.visits += r.visits;
+			acc.unique_visitors += r.unique_visitors;
+		} else {
+			byDay.set(day, { visits: r.visits, unique_visitors: r.unique_visitors });
+		}
+	}
+	if (from === '1970-01-01') {
+		const days = [...byDay.keys()].sort();
+		if (days.length === 0) return [];
+		from = days[0];
+	}
+	const out: { day: string; visits: number; unique_visitors: number }[] = [];
+	for (let day = from; day <= to; day = dayOffset(day, 1)) {
+		const r = byDay.get(day);
+		out.push({ day, visits: r?.visits ?? 0, unique_visitors: r?.unique_visitors ?? 0 });
+	}
+	return out;
+}
+
 // dayOffset adds n days to a YYYY-MM-DD date, in UTC (the API's day unit).
 function dayOffset(day: string, n: number): string {
 	const d = new Date(day.slice(0, 10) + 'T00:00:00Z');

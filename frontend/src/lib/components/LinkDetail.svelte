@@ -21,9 +21,11 @@
 	import VisitsEmptyState from '$lib/components/VisitsEmptyState.svelte';
 	import WorldMap from '$lib/components/WorldMap.svelte';
 	import { countryLabel } from '$lib/countries';
+	import { downloadCsv } from '$lib/csv';
 	import { qrDataUrl, downloadDataUrl } from '$lib/qr';
 	import {
 		bucketTimeseries,
+		fillDailySeries,
 		isRangePreset,
 		presetLabel,
 		previousRange,
@@ -225,8 +227,13 @@
 		goto(url.pathname + url.search, { reset: false });
 	}
 
-	async function loadDimension(dimension: string, from: string, to: string): Promise<DashboardBreakdownItem[]> {
-		const b = await api.getBreakdowns(code, dimension, from, to);
+	async function loadDimension(
+		dimension: string,
+		from: string,
+		to: string,
+		limit?: number
+	): Promise<DashboardBreakdownItem[]> {
+		const b = await api.getBreakdowns(code, dimension, from, to, limit);
 		const items: DashboardBreakdownItem[] = b.items.map((item) => {
 			const e = Object.entries(item)[0];
 			return { value: e?.[0] ?? 'unknown', visits: e?.[1] ?? 0, unique_visitors: 0 };
@@ -306,11 +313,13 @@
 		if (s === campSeq) campaignItems = items;
 	}
 
+	// Dialog sections fetch with limit 0 so every row (not just the top 10) is
+	// available to the table and its CSV export.
 	const sections: BreakdownSection[] = [
 		{
 			id: 'sources',
 			label: 'Sources',
-			fetcher: async () => ({ items: await loadDimension('referrer', range.from, range.to) }),
+			fetcher: async () => ({ items: await loadDimension('referrer', range.from, range.to, 0) }),
 			metric: () => 'visits'
 		},
 		{
@@ -322,7 +331,7 @@
 				{ id: 'device', label: 'Device' }
 			],
 			fetcher: async (sub) => ({
-				items: await loadDimension(sub ?? 'browser', range.from, range.to)
+				items: await loadDimension(sub ?? 'browser', range.from, range.to, 0)
 			}),
 			metric: () => 'visits'
 		},
@@ -336,7 +345,7 @@
 			],
 			valueFormatter: (v, sub) => (sub === 'country' ? countryLabel(v) : v),
 			fetcher: async (sub) => ({
-				items: await loadDimension(sub ?? 'country', range.from, range.to)
+				items: await loadDimension(sub ?? 'country', range.from, range.to, 0)
 			}),
 			metric: () => 'visits'
 		},
@@ -349,7 +358,7 @@
 				{ id: 'utm_campaign', label: 'UTM campaign' }
 			],
 			fetcher: async (sub) => ({
-				items: await loadDimension(sub ?? 'utm_source', range.from, range.to)
+				items: await loadDimension(sub ?? 'utm_source', range.from, range.to, 0)
 			}),
 			metric: () => 'visits'
 		}
@@ -453,6 +462,15 @@
 	}
 
 	const expired = $derived(isExpired(link?.expires_at));
+
+	function exportTimeseries() {
+		const rows = fillDailySeries(timeseries, range.from, range.to);
+		downloadCsv(
+			`shrl-visits-${range.from}_${range.to}.csv`,
+			['day', 'visits', 'unique_visitors'],
+			rows.map((r) => [r.day, r.visits, r.unique_visitors])
+		);
+	}
 
 	const totalVisits = $derived(analytics?.window.visits ?? 0);
 	const totalUniques = $derived(analytics?.window.unique_visitors ?? 0);
@@ -787,8 +805,17 @@
 			</div>
 
 			<Card>
-				<CardHeader>
+				<CardHeader class="flex flex-row items-center justify-between gap-3">
 					<CardTitle>Visits & Visitors ({presetLabel(range.preset)})</CardTitle>
+					<Button
+						variant="outline"
+						size="sm"
+						class="gap-2"
+						disabled={!analytics}
+						onclick={exportTimeseries}
+					>
+						<Download class="size-4" /> Export CSV
+					</Button>
 				</CardHeader>
 				<CardContent>
 					{#if analyticsLoading && !analytics}
@@ -856,6 +883,7 @@
 		open={dialogOpen}
 		config={dialogConfig}
 		showVisitors={false}
+		exportRange={{ from: range.from, to: range.to }}
 		onclose={() => (dialogOpen = false)}
 	/>
 

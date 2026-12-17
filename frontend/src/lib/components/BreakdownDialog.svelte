@@ -2,8 +2,9 @@
 	import { Button } from '$lib/components/ui/button';
 	import { Skeleton } from '$lib/components/ui/skeleton';
 	import VisitsEmptyState from '$lib/components/VisitsEmptyState.svelte';
+	import { downloadCsv } from '$lib/csv';
 	import type { DashboardBreakdownItem } from '$lib/types';
-	import { ChevronLeft, ChevronRight, Menu, X } from '@lucide/svelte';
+	import { ChevronLeft, ChevronRight, Download, Menu, X } from '@lucide/svelte';
 
 	// One entry in the dialog's left nav: a dashboard section whose full
 	// breakdown renders in the right pane. A section without `children` is its
@@ -40,12 +41,15 @@
 		onclose,
 		// False when only visit counts are available (per-link breakdowns);
 		// drops the Visitors column from the table.
-		showVisitors = true
+		showVisitors = true,
+		// Selected range, used in the CSV filename when exporting a section.
+		exportRange = undefined
 	}: {
 		open: boolean;
 		config: BreakdownDialogConfig | null;
 		onclose: () => void;
 		showVisitors?: boolean;
+		exportRange?: { from: string; to: string };
 	} = $props();
 
 	// The dialog's own selection, deliberately decoupled from the cards' tabs:
@@ -177,6 +181,23 @@
 	const rangeEnd = $derived(Math.min(items.length, (page + 1) * PAGE_SIZE));
 	const fmt = $derived((n: number) => n.toLocaleString('en-US'));
 
+	function exportCsv() {
+		if (!current || items.length === 0) return;
+		const slug = currentChild ? `${current.id}-${currentChild.id}` : current.id;
+		const rangePart = exportRange
+			? `-${exportRange.from}_${exportRange.to}`
+			: '';
+		const headers = showVisitors
+			? ['value', 'visits', 'unique_visitors']
+			: ['value', 'visits'];
+		const rows = items.map((it) =>
+			showVisitors
+				? [it.value, it.visits, it.unique_visitors]
+				: [it.value, it.visits]
+		);
+		downloadCsv(`shrl-${slug}${rangePart}.csv`, headers, rows);
+	}
+
 	function handleSectionClick(id: string) {
 		if (id !== selected) selectParent(id);
 		navOpen = false;
@@ -253,6 +274,15 @@
 			<h2 class="min-w-0 flex-1 truncate text-lg font-semibold tracking-tight">
 				{current?.label}{#if currentChild}&nbsp;-&nbsp;{currentChild.label}{/if}
 			</h2>
+			<Button
+				variant="outline"
+				size="sm"
+				class="gap-2"
+				disabled={loading || !!error || items.length === 0}
+				onclick={exportCsv}
+			>
+				<Download class="size-4" /> Export CSV
+			</Button>
 			<Button
 				variant="ghost"
 				size="icon-sm"
