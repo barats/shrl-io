@@ -36,6 +36,44 @@ export function friendlyDate(iso: string): string {
 	}).format(Date.UTC(y, m - 1, d));
 }
 
+// True once the Link's expiry timestamp has passed (inclusive boundary).
+export function isExpired(iso: string | null | undefined): boolean {
+	if (!iso) return false;
+	const t = Date.parse(iso);
+	return Number.isFinite(t) && Date.now() >= t;
+}
+
+// Converts a datetime-local input value (the user's local time) to a UTC
+// RFC 3339 timestamp for the API. Returns undefined for an empty input.
+export function localInputToUTC(value: string): string | undefined {
+	if (!value) return undefined;
+	const d = new Date(value);
+	return Number.isNaN(d.getTime()) ? undefined : d.toISOString();
+}
+
+// Converts a UTC ISO timestamp to the value a datetime-local input expects,
+// rendered in the browser's local timezone.
+export function utcToLocalInput(iso: string | null | undefined): string {
+	if (!iso) return '';
+	const d = new Date(iso);
+	if (Number.isNaN(d.getTime())) return '';
+	const pad = (n: number) => String(n).padStart(2, '0');
+	return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+// Friendly local date + time ("Jan 2, 2027, 3:04 AM") for expiry display.
+export function friendlyDateTime(iso: string): string {
+	const d = new Date(iso);
+	if (Number.isNaN(d.getTime())) return iso;
+	return new Intl.DateTimeFormat('en-US', {
+		month: 'short',
+		day: 'numeric',
+		year: 'numeric',
+		hour: 'numeric',
+		minute: '2-digit'
+	}).format(d);
+}
+
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export type WithoutChild<T> = T extends { child?: any } ? Omit<T, "child"> : T;
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
