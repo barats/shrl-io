@@ -3,7 +3,13 @@
 	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
 	import { api } from '$lib/api';
-	import { friendlyDate } from '$lib/utils';
+	import {
+		friendlyDate,
+		friendlyDateTime,
+		isExpired,
+		localInputToUTC,
+		utcToLocalInput
+	} from '$lib/utils';
 	import BreakdownDialog, {
 		type BreakdownSection
 	} from '$lib/components/BreakdownDialog.svelte';
@@ -72,6 +78,7 @@
 	let editDestination = $state('');
 	let editRemark = $state('');
 	let editForwardUTM = $state(false);
+	let editExpiresAt = $state('');
 	let editOpen = $state(false);
 	let saving = $state(false);
 	let saveError = $state('');
@@ -142,6 +149,7 @@
 		editDestination;
 		editRemark;
 		editForwardUTM;
+		editExpiresAt;
 		saved = false;
 		saveError = '';
 	});
@@ -189,6 +197,7 @@
 			editDestination = l.destination;
 			editRemark = l.remark ?? '';
 			editForwardUTM = l.forward_utm;
+			editExpiresAt = utcToLocalInput(l.expires_at);
 		} catch (e) {
 			error = (e as Error).message;
 			loading = false;
@@ -357,7 +366,11 @@
 		saveError = '';
 		saved = false;
 		try {
-			link = await api.updateLink(code, editDestination, editRemark, editForwardUTM);
+			// An empty input clears any existing expiry (explicit null); the API
+			// treats omitted as keep and null as clear.
+			const expiresAt = editExpiresAt ? (localInputToUTC(editExpiresAt) ?? null) : null;
+			link = await api.updateLink(code, editDestination, editRemark, editForwardUTM, expiresAt);
+			editExpiresAt = utcToLocalInput(link.expires_at);
 			saved = true;
 		} catch (e) {
 			saveError = (e as Error).message;
@@ -372,6 +385,7 @@
 			editDestination = link?.destination ?? '';
 			editRemark = link?.remark ?? '';
 			editForwardUTM = link?.forward_utm ?? false;
+			editExpiresAt = utcToLocalInput(link?.expires_at);
 			saved = false;
 			saveError = '';
 		}
@@ -423,6 +437,8 @@
 			error = (e as Error).message;
 		}
 	}
+
+	const expired = $derived(isExpired(link?.expires_at));
 
 	const totalVisits = $derived(analytics?.window.visits ?? 0);
 	const totalUniques = $derived(analytics?.window.unique_visitors ?? 0);
@@ -476,12 +492,19 @@
 						</h1>
 						{#if link.disabled}
 							<Badge variant="secondary">Disabled</Badge>
-						{:else}
+						{/if}
+						{#if expired}
+							<Badge variant="secondary">Expired</Badge>
+						{/if}
+						{#if !link.disabled && !expired}
 							<Badge>Active</Badge>
 						{/if}
 					</div>
 					<p class="mt-2 text-sm text-muted-foreground">
 						Created {friendlyDate(link.created_at)} · Updated {friendlyDate(link.updated_at)}
+						{#if link.expires_at}
+							· {expired ? 'Expired' : 'Expires'} {friendlyDateTime(link.expires_at)}
+						{/if}
 					</p>
 					{#if teamId && !canManage}
 						<p class="mt-1 text-sm text-muted-foreground">
@@ -579,6 +602,26 @@
 								disabled={!canManage}
 							/>
 						</div>
+						<div class="space-y-2">
+							<Label for="expires-at">Expires at (optional, local time)</Label>
+							<div class="flex gap-2">
+								<Input
+									id="expires-at"
+									type="datetime-local"
+									bind:value={editExpiresAt}
+									class="w-full"
+									disabled={!canManage}
+								/>
+								{#if editExpiresAt && canManage}
+									<Button type="button" variant="outline" onclick={() => (editExpiresAt = '')}>
+										Clear
+									</Button>
+								{/if}
+							</div>
+							<p class="text-xs text-muted-foreground">
+								Leave empty for no expiry. Expired Links return 404 and preserve their data.
+							</p>
+						</div>
 					</div>
 					<div class="space-y-3">
 						<div class="flex items-start gap-2">
@@ -597,12 +640,14 @@
 						</div>
 						<div class="space-y-2">
 							<p class="text-sm font-medium">
-								{link.disabled ? 'Currently Disabled' : 'Currently Active'}
+								{link.disabled ? 'Currently Disabled' : expired ? 'Currently Expired' : 'Currently Active'}
 							</p>
 							<p class="text-xs text-muted-foreground">
 								{link.disabled
 									? 'This Link returns 404 from the redirector. Enable it to restore redirects.'
-									: 'This Link redirects visitors to its Destination.'}
+									: expired
+										? 'This Link has expired and returns 404. Extend or clear its expiry to restore redirects.'
+										: 'This Link redirects visitors to its Destination.'}
 							</p>
 							{#if canManage}
 								{#if link.disabled}
