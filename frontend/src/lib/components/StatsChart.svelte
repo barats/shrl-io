@@ -17,11 +17,15 @@
 
 	let {
 		rows,
-		comparison = undefined
+		comparison = undefined,
+		// A second Link's visits, aligned index-by-index with rows, and its
+		// Code for the legend entry. Rendered in a third muted style.
+		compare = undefined
 	}: {
 		rows: TimeseriesRow[];
 		// Previous-period buckets aligned index-by-index with rows.
 		comparison?: TimeseriesRow[];
+		compare?: { code: string; rows: TimeseriesRow[] };
 	} = $props();
 
 	let canvas = $state<HTMLCanvasElement | null>(null);
@@ -72,6 +76,12 @@
 							data: [],
 							backgroundColor: themeColor('--primary', 0.25),
 							borderRadius: 3
+						},
+						{
+							label: 'Compared visits',
+							data: [],
+							backgroundColor: themeColor('--chart-2', 0.45),
+							borderRadius: 3
 						}
 					]
 				},
@@ -113,11 +123,17 @@
 				}
 			});
 		}
-		chart.data.labels = rows.map((r) => shortDay(r.day));
+		// Labels come from the primary series, or from the compared Link's
+		// zero-filled series when the primary Link has no visits yet.
+		const labelRows = rows.length ? rows : (compare?.rows ?? []);
+		chart.data.labels = labelRows.map((r) => shortDay(r.day));
 		chart.data.datasets[0].data = rows.map((r) => r.visits);
 		chart.data.datasets[1].data = rows.map((r) => r.unique_visitors);
 		chart.data.datasets[2].data = comparison
 			? rows.map((_, i) => comparison[i]?.visits ?? 0)
+			: [];
+		chart.data.datasets[3].data = compare
+			? rows.map((_, i) => compare.rows[i]?.visits ?? 0)
 			: [];
 		chart.update();
 	});
@@ -137,6 +153,7 @@
 		chart.data.datasets[0].backgroundColor = themeColor('--primary', 0.85);
 		chart.data.datasets[1].backgroundColor = themeColor('--muted-foreground', 0.45);
 		chart.data.datasets[2].backgroundColor = themeColor('--primary', 0.25);
+		chart.data.datasets[3].backgroundColor = themeColor('--chart-2', 0.45);
 		const tickColor = themeColor('--muted-foreground', 0.8);
 		const gridColor = themeColor('--border', 0.5);
 		if (chart.options.scales?.x?.ticks) chart.options.scales.x.ticks.color = tickColor;
@@ -146,7 +163,7 @@
 	});
 </script>
 
-{#if rows.length === 0}
+{#if rows.length === 0 && !compare}
 	<VisitsEmptyState compact />
 {:else}
 	<div class="space-y-3">
@@ -163,6 +180,12 @@
 				<span class="inline-flex items-center gap-1.5">
 					<span class="size-2.5 rounded-sm bg-primary/25"></span>
 					Previous visits
+				</span>
+			{/if}
+			{#if compare}
+				<span class="inline-flex items-center gap-1.5">
+					<span class="size-2.5 rounded-sm" style="background: {themeColor('--chart-2', 0.45)}"></span>
+					{compare.code}
 				</span>
 			{/if}
 		</div>

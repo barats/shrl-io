@@ -131,6 +131,7 @@ func (s *server) routes() *http.ServeMux {
 	mux.HandleFunc("GET /links/{code}/analytics/timeseries", s.getAnalyticsTimeseries)
 	mux.HandleFunc("GET /links/{code}/analytics/breakdowns", s.getAnalyticsBreakdowns)
 	mux.HandleFunc("GET /stats", s.getStats)
+	mux.HandleFunc("GET /stats/compare", s.getCompare)
 	mux.HandleFunc("GET /stats/breakdowns", s.getStatsBreakdowns)
 	mux.HandleFunc("GET /stats/top-links", s.getTopLinks)
 	mux.HandleFunc("GET /dashboard", s.getDashboard)

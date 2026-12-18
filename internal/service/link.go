@@ -422,6 +422,58 @@ func (s *LinkService) GetTimeseries(ctx context.Context, u *domain.User, code st
 	return rows, err
 }
 
+// LinkSeries is one compared Link's display info and its zero-filled daily
+// series over the window.
+type LinkSeries struct {
+	Code        string              `json:"code"`
+	Destination string              `json:"destination"`
+	Remark      string              `json:"remark"`
+	Timeseries  []domain.DailyStats `json:"timeseries"`
+}
+
+// CompareTimeseries returns the zero-filled daily series for exactly two
+// Links the user may read, aligned on the same day range. A Link the caller
+// cannot read is ErrNotFound, so existence is not leaked. Read from the
+// analytics aggregates only (ADR 0003).
+func (s *LinkService) CompareTimeseries(ctx context.Context, u *domain.User, codeA, codeB string, from, to time.Time) ([]LinkSeries, error) {
+	out := make([]LinkSeries, 0, 2)
+	for _, code := range []string{codeA, codeB} {
+		l, err := s.GetLink(ctx, u, code)
+		if err != nil {
+			return nil, err
+		}
+		rows, err := s.analytics.GetTimeseries(ctx, code, from, to)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, LinkSeries{
+			Code:        l.Code,
+			Destination: l.Destination,
+			Remark:      l.Remark,
+			Timeseries:  zeroFillDaily(rows, from, to),
+		})
+	}
+	return out, nil
+}
+
+// zeroFillDaily returns one row per day in [from, to], missing days zeroed.
+func zeroFillDaily(rows []domain.DailyStats, from, to time.Time) []domain.DailyStats {
+	byDay := make(map[string]domain.DailyStats, len(rows))
+	for _, r := range rows {
+		byDay[r.Day.Format("2006-01-02")] = r
+	}
+	out := make([]domain.DailyStats, 0, 32)
+	for day := from; !day.After(to); day = day.AddDate(0, 0, 1) {
+		key := day.Format("2006-01-02")
+		if r, ok := byDay[key]; ok {
+			out = append(out, r)
+		} else {
+			out = append(out, domain.DailyStats{Day: day})
+		}
+	}
+	return out
+}
+
 // BreakdownItem is one dimension value with its window total.
 type BreakdownItem struct {
 	Value string

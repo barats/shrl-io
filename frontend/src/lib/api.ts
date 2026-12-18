@@ -2,6 +2,7 @@ import type {
 	AnalyticsResponse,
 	ApiKey,
 	BreakdownResponse,
+	CompareLink,
 	DashboardStats,
 	DashboardTopLink,
 	InviteCode,
@@ -73,6 +74,18 @@ export const api = {
 
 	async listLinks(): Promise<Link[]> {
 		return req<Link[]>('links');
+	},
+
+	async compareLinks(
+		codeA: string,
+		codeB: string,
+		from?: string,
+		to?: string
+	): Promise<CompareLink[]> {
+		const q = new URLSearchParams({ codes: `${codeA},${codeB}` });
+		if (from) q.set('from', from);
+		if (to) q.set('to', to);
+		return req<CompareLink[]>(`stats/compare?${q}`);
 	},
 
 	async createLink(input: CreateLinkInput): Promise<Link> {

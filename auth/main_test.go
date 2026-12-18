@@ -405,3 +405,47 @@ func TestAPIKeyStartsAtLifecycle(t *testing.T) {
 		t.Fatalf("bad starts_at = %d, want 400", rec.Code)
 	}
 }
+
+func TestAPIKeyStatsCompare(t *testing.T) {
+	s := newTestServer(t)
+	_, key := newKeyUser(t, s, "alice")
+
+	mk := func(dest string) string {
+		rec := do(t, s, "POST", "/v1/links", key, map[string]any{"destination": dest})
+		if rec.Code != http.StatusCreated {
+			t.Fatalf("create = %d, body %s", rec.Code, rec.Body.String())
+		}
+		var l struct {
+			Code string `json:"code"`
+		}
+		decode(t, rec, &l)
+		return l.Code
+	}
+	a, b := mk("https://example.com/a"), mk("https://example.com/b")
+
+	rec := do(t, s, "GET", "/v1/stats/compare?codes="+a+","+b+"&from=2026-12-01&to=2026-12-02", key, nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("compare = %d, body %s", rec.Code, rec.Body.String())
+	}
+	var series []struct {
+		Code       string `json:"code"`
+		Timeseries []struct {
+			Day    string `json:"day"`
+			Visits int64  `json:"visits"`
+		} `json:"timeseries"`
+	}
+	decode(t, rec, &series)
+	if len(series) != 2 || series[0].Code != a || series[1].Code != b {
+		t.Fatalf("series = %+v, want two entries in order", series)
+	}
+	if len(series[0].Timeseries) != 2 {
+		t.Fatalf("timeseries rows = %d, want 2 zero-filled days", len(series[0].Timeseries))
+	}
+
+	if rec := do(t, s, "GET", "/v1/stats/compare?codes="+a, key, nil); rec.Code != http.StatusBadRequest {
+		t.Fatalf("one code = %d, want 400", rec.Code)
+	}
+	if rec := do(t, s, "GET", "/v1/stats/compare?codes="+a+",nope&from=2026-12-01&to=2026-12-02", key, nil); rec.Code != http.StatusNotFound {
+		t.Fatalf("unknown code = %d, want 404", rec.Code)
+	}
+}

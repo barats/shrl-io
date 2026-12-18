@@ -126,6 +126,7 @@ func (s *server) routes() *http.ServeMux {
 	mux.HandleFunc("GET /v1/links/{code}/analytics/timeseries", s.getAnalyticsTimeseries)
 	mux.HandleFunc("GET /v1/links/{code}/analytics/breakdowns", s.getAnalyticsBreakdowns)
 	mux.HandleFunc("GET /v1/stats", s.getStats)
+	mux.HandleFunc("GET /v1/stats/compare", s.getCompare)
 	mux.HandleFunc("GET /v1/teams/{id}/stats", s.getTeamStats)
 	return mux
 }
@@ -586,4 +587,36 @@ func writeJSON(w http.ResponseWriter, status int, v interface{}) {
 
 func writeError(w http.ResponseWriter, status int, msg string) {
 	writeJSON(w, status, map[string]string{"error": msg})
+}
+
+// getCompare is the Auth API's counterpart of the Internal API's
+// stats/compare: the daily series for two Links the key owner may read
+// (ADR 0016 parity).
+func (s *server) getCompare(w http.ResponseWriter, r *http.Request) {
+	a, b, ok := s.compareCodes(w, r)
+	if !ok {
+		return
+	}
+	from, to := s.svc.AnalyticsWindow(r.URL.Query().Get("from"), r.URL.Query().Get("to"), time.Now().UTC())
+	series, err := s.svc.CompareTimeseries(r.Context(), currentUser(r), a, b, from, to)
+	if err != nil {
+		s.writeServiceError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, series)
+}
+
+// compareCodes parses the codes query into exactly two non-empty codes.
+func (s *server) compareCodes(w http.ResponseWriter, r *http.Request) (string, string, bool) {
+	var codes []string
+	for _, c := range strings.Split(r.URL.Query().Get("codes"), ",") {
+		if c = strings.TrimSpace(c); c != "" {
+			codes = append(codes, c)
+		}
+	}
+	if len(codes) != 2 {
+		writeError(w, http.StatusBadRequest, "codes must be two comma-separated link codes")
+		return "", "", false
+	}
+	return codes[0], codes[1], true
 }

@@ -97,8 +97,11 @@ the api service logs. For HTTPS, pinning releases, and upgrade notes, see
 - **Remark**: an optional note on a Link so you can remember what it does;
   editable after creation.
 - **QR codes**: every Link's detail page shows a QR code for its short URL,
-  generated entirely in the browser and downloadable as a 1024px PNG — no
-  server round-trip.
+  generated entirely in the browser and downloadable as a PNG up to 1024px —
+  no server round-trip. Foreground and background colors, image size, and
+  margin are customizable per session with a reset to defaults; color pairs
+  the library rejects fall back to the defaults instead of rendering an
+  unscannable code.
 - **Full lifecycle**: create, list, get, update the Destination and expiry,
   disable, enable, or delete a Link.
 - **Disabled** Links return 404 from the redirector (reversible — the Link and
@@ -127,6 +130,10 @@ the api service logs. For HTTPS, pinning releases, and upgrade notes, see
 - **Period comparison**: headline cards show the delta against the
   equal-length period immediately before the selected range, and the chart
   overlays a muted previous-visits series; All-time hides comparison.
+- **Two-Link comparison**: from a Link's detail page, pick a second Link and
+  overlay its visits over the same range (GET `stats/compare` on the Internal
+  API and `v1/stats/compare` on the Auth API, both requiring read access to
+  both Links). Timeseries only; All-time hides the picker.
 - **CSV export**: download the daily time series or any breakdown table as
   RFC 4180 CSV from the browser; breakdown exports fetch every row.
 - **Campaign breakdowns**: the personal and team dashboards include a
@@ -582,6 +589,7 @@ not exposed. Requests are rate-limited per IP and per key (see the Auth API
 | GET    | `/v1/links/{code}/analytics/timeseries` | Daily visit buckets in the window, ascending      |
 | GET    | `/v1/links/{code}/analytics/breakdowns` | Top-N dimension values in the window              |
 | GET    | `/v1/stats`                            | Dashboard totals and daily timeseries for the caller's Personal Links |
+| GET    | `/v1/stats/compare`                    | Two Links' zero-filled daily series (read access to both required) |
 | GET    | `/v1/teams`                            | List the caller's Teams (with their role)          |
 | GET    | `/v1/teams/{id}`                       | Team details (members and admins)                   |
 | GET    | `/v1/teams/{id}/links`                 | The Team's Links, read-only for members             |

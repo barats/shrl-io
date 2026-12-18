@@ -23,7 +23,7 @@
 	import WorldMap from '$lib/components/WorldMap.svelte';
 	import { countryLabel } from '$lib/countries';
 	import { downloadCsv } from '$lib/csv';
-	import { qrDataUrl, downloadDataUrl } from '$lib/qr';
+	import { downloadDataUrl, qrDataUrl } from '$lib/qr';
 	import {
 		bucketTimeseries,
 		fillDailySeries,
@@ -36,6 +36,7 @@
 	} from '$lib/dashboard';
 	import type {
 		AnalyticsResponse,
+		CompareLink,
 		DashboardBreakdownItem,
 		Link,
 		TeamDetail,
@@ -54,6 +55,12 @@
 	import { Checkbox } from '$lib/components/ui/checkbox';
 	import { Input } from '$lib/components/ui/input';
 	import { Label } from '$lib/components/ui/label';
+	import {
+		Select,
+		SelectContent,
+		SelectItem,
+		SelectTrigger
+	} from '$lib/components/ui/select';
 	import { Separator } from '$lib/components/ui/separator';
 	import { Skeleton } from '$lib/components/ui/skeleton';
 	import {
@@ -110,6 +117,15 @@
 	let dialogInitial = $state('sources');
 	let confirmRequest = $state<ConfirmRequest | null>(null);
 
+	// Two-Link comparison: the picked Code, its fetched series, and the
+	// candidate list; re-fetched whenever the range changes.
+	let comparePick = $state('');
+	let compareList = $state<Link[]>([]);
+	let compareData = $state<CompareLink | null>(null);
+	let compareLoading = $state(false);
+	let compareError = $state('');
+	let compareSeq = 0;
+
 	let copied = $state(false);
 
 	// Per-card fetch guards so a slow response for a previous tab can't
@@ -126,17 +142,42 @@
 
 	// The QR code for the short URL, generated in the browser once the Link
 	// loads; shown in the card header and downloadable from the action row.
+	// Per-session customization: colors, size, and margin, resettable.
 	let qr = $state('');
 	let qrError = $state('');
+	const QR_DEFAULTS = { dark: '#000000', light: '#ffffff', width: 1024, margin: 2 };
+	let qrDark = $state(QR_DEFAULTS.dark);
+	let qrLight = $state(QR_DEFAULTS.light);
+	// Select values are strings; convert at use time.
+	let qrWidth = $state(String(QR_DEFAULTS.width));
+	let qrMargin = $state(String(QR_DEFAULTS.margin));
+	let qrCustomOpen = $state(false);
 
 	$effect(() => {
 		if (!link) return;
 		qr = '';
 		qrError = '';
-		qrDataUrl(`${link.base_url}/${code}`)
+		// Depend on every option so any change regenerates the code.
+		const opts = { dark: qrDark, light: qrLight, width: Number(qrWidth), margin: Number(qrMargin) };
+		qrDataUrl(`${link.base_url}/${code}`, opts)
 			.then((d) => (qr = d))
-			.catch((e) => (qrError = (e as Error).message));
+			.catch((e) => {
+				qrError = (e as Error).message;
+				// An unscannable color pair falls back to the defaults rather
+				// than rendering a broken code.
+				if (qrDark !== QR_DEFAULTS.dark || qrLight !== QR_DEFAULTS.light) {
+					qrDark = QR_DEFAULTS.dark;
+					qrLight = QR_DEFAULTS.light;
+				}
+			});
 	});
+
+	function resetQrOptions() {
+		qrDark = QR_DEFAULTS.dark;
+		qrLight = QR_DEFAULTS.light;
+		qrWidth = String(QR_DEFAULTS.width);
+		qrMargin = String(QR_DEFAULTS.margin);
+	}
 
 	function downloadQrPng() {
 		if (!qr) return;
@@ -208,6 +249,14 @@
 			editForwardUTM = l.forward_utm;
 			editExpiresAt = utcToLocalInput(l.expires_at);
 			editStartsAt = utcToLocalInput(l.starts_at);
+			// Comparison candidates: every Link in scope except this one; a
+			// failure just hides the picker.
+			try {
+				const all = teamId ? await api.listTeamLinks(teamId) : await api.listLinks();
+				compareList = all.filter((l) => l.code !== code);
+			} catch {
+				compareList = [];
+			}
 		} catch (e) {
 			error = (e as Error).message;
 			loading = false;
@@ -499,6 +548,44 @@
 		if (!pr || !prevAnalytics || chartRows.length === 0) return undefined;
 		return bucketTimeseries(prevTimeseries, pr.from, pr.to, chartRows.length);
 	});
+	const compareRows = $derived.by(() => {
+		// The compare endpoint zero-fills every day in the range, so this
+		// buckets the compared Link's own rows; same range, same day buckets,
+		// therefore index-aligned with chartRows.
+		if (!compareData) return undefined;
+		return bucketTimeseries(compareData.timeseries, range.from, range.to);
+	});
+	const compareSeries = $derived.by(() => {
+		if (!compareData || !compareRows) return undefined;
+		return { code: compareData.code, rows: compareRows };
+	});
+
+	// Fetch the compared Link's series whenever the pick or range changes;
+	// hidden for All time (no bounded window to align on).
+	$effect(() => {
+		if (range.preset === 'all' || !comparePick) {
+			compareData = null;
+			return;
+		}
+		const seq = ++compareSeq;
+		compareLoading = true;
+		compareError = '';
+		api.compareLinks(code, comparePick, range.from, range.to)
+			.then((res) => {
+				if (seq === compareSeq) {
+					compareData = res.find((r) => r.code === comparePick) ?? null;
+				}
+			})
+			.catch((e) => {
+				if (seq === compareSeq) {
+					compareData = null;
+					compareError = (e as Error).message;
+				}
+			})
+			.finally(() => {
+				if (seq === compareSeq) compareLoading = false;
+			});
+	});
 </script>
 
 <svelte:head>
@@ -589,8 +676,70 @@
 					{:else}
 						<div class="size-20 animate-pulse rounded-lg border bg-muted"></div>
 					{/if}
+					<div class="mt-1 text-center">
+						<Button
+							variant={qrCustomOpen ? 'secondary' : 'ghost'}
+							size="sm"
+							onclick={() => (qrCustomOpen = !qrCustomOpen)}
+							aria-expanded={qrCustomOpen}
+						>
+							Customize
+						</Button>
+					</div>
 				</div>
 			</div>
+			{#if qrCustomOpen}
+				<div class="flex flex-wrap items-end gap-x-6 gap-y-3 rounded-lg border p-3">
+					<div class="space-y-1">
+						<Label for="qr-dark">Foreground</Label>
+						<input
+							id="qr-dark"
+							type="color"
+							bind:value={qrDark}
+							class="h-8 w-12 cursor-pointer rounded border"
+						/>
+					</div>
+					<div class="space-y-1">
+						<Label for="qr-light">Background</Label>
+						<input
+							id="qr-light"
+							type="color"
+							bind:value={qrLight}
+							class="h-8 w-12 cursor-pointer rounded border"
+						/>
+					</div>
+					<div class="space-y-1">
+						<Label for="qr-width">PNG size</Label>
+						<Select type="single" bind:value={qrWidth}>
+							<SelectTrigger id="qr-width" class="w-32">
+								<span data-slot="select-value">{qrWidth} px</span>
+							</SelectTrigger>
+							<SelectContent>
+								<SelectItem value="256" label="256 px" />
+								<SelectItem value="512" label="512 px" />
+								<SelectItem value="1024" label="1024 px" />
+							</SelectContent>
+						</Select>
+					</div>
+					<div class="space-y-1">
+						<Label for="qr-margin">Margin</Label>
+						<Select type="single" bind:value={qrMargin}>
+							<SelectTrigger id="qr-margin" class="w-28">
+								<span data-slot="select-value">{qrMargin} modules</span>
+							</SelectTrigger>
+							<SelectContent>
+								<SelectItem value="0" label="0 modules" />
+								<SelectItem value="1" label="1 module" />
+								<SelectItem value="2" label="2 modules" />
+								<SelectItem value="4" label="4 modules" />
+							</SelectContent>
+						</Select>
+					</div>
+					<Button variant="outline" size="sm" onclick={resetQrOptions}>
+						Reset to defaults
+					</Button>
+				</div>
+			{/if}
 			<div class="flex flex-wrap gap-2">
 				<Button onclick={copyShortUrl} class="gap-2">
 					<Copy class="size-4" /> {copied ? 'Copied!' : 'Copy short URL'}
@@ -850,25 +999,53 @@
 			</div>
 
 			<Card>
-				<CardHeader class="flex flex-row items-center justify-between gap-3">
+				<CardHeader class="flex flex-row flex-wrap items-center justify-between gap-3">
 					<CardTitle>Visits & Visitors ({presetLabel(range.preset)})</CardTitle>
-					<Button
-						variant="outline"
-						size="sm"
-						class="gap-2"
-						disabled={!analytics}
-						onclick={exportTimeseries}
-					>
-						<Download class="size-4" /> Export CSV
-					</Button>
+					<div class="flex items-center gap-2">
+						{#if range.preset !== 'all' && compareList.length > 0}
+							<Select type="single" bind:value={comparePick}>
+								<SelectTrigger class="h-8 w-48" aria-label="Compare with another Link">
+									<span data-slot="select-value">
+										{comparePick ? `vs ${comparePick}` : 'Compare…'}
+									</span>
+								</SelectTrigger>
+								<SelectContent>
+									{#each compareList as l (l.code)}
+										<SelectItem
+											value={l.code}
+											label={l.remark ? `${l.code} — ${l.remark}` : l.code}
+										/>
+									{/each}
+								</SelectContent>
+							</Select>
+						{/if}
+						<Button
+							variant="outline"
+							size="sm"
+							class="gap-2"
+							disabled={!analytics}
+							onclick={exportTimeseries}
+						>
+							<Download class="size-4" /> Export CSV
+						</Button>
+					</div>
 				</CardHeader>
 				<CardContent>
+					{#if compareError}
+						<Alert variant="destructive" class="mb-3">
+							<TriangleAlert class="size-4" />
+							<AlertDescription>{compareError}</AlertDescription>
+						</Alert>
+					{/if}
 					{#if analyticsLoading && !analytics}
 						<Skeleton class="h-40 w-full" />
-					{:else if totalVisits === 0}
+					{:else if totalVisits === 0 && !compareData}
 						<VisitsEmptyState scope="link" />
 					{:else}
-						<StatsChart rows={chartRows} comparison={comparisonRows} />
+						{#if compareLoading}
+							<p class="mb-2 text-xs text-muted-foreground">Loading comparison…</p>
+						{/if}
+						<StatsChart rows={chartRows} comparison={comparisonRows} compare={compareSeries} />
 					{/if}
 				</CardContent>
 			</Card>

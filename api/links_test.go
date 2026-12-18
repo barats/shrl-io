@@ -198,3 +198,61 @@ func TestStartsAtLifecycle(t *testing.T) {
 		t.Fatalf("plain starts_at = %v (present %v), want null", v, ok)
 	}
 }
+
+func TestStatsCompare(t *testing.T) {
+	s := newTestServer(t)
+	_, tok := newUser(t, s, "alice", false)
+
+	mk := func(dest string) string {
+		rec := do(t, s, "POST", "/links", tok, map[string]any{"destination": dest})
+		if rec.Code != http.StatusCreated {
+			t.Fatalf("create = %d, body %s", rec.Code, rec.Body.String())
+		}
+		var l struct {
+			Code string `json:"code"`
+		}
+		decode(t, rec, &l)
+		return l.Code
+	}
+	a, b := mk("https://example.com/a"), mk("https://example.com/b")
+
+	// Exactly two codes are required.
+	rec := do(t, s, "GET", "/stats/compare?codes="+a, tok, nil)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("one code = %d, want 400", rec.Code)
+	}
+	rec = do(t, s, "GET", "/stats/compare?codes="+a+","+b+","+a, tok, nil)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("three codes = %d, want 400", rec.Code)
+	}
+
+	rec = do(t, s, "GET", "/stats/compare?codes="+a+","+b+"&from=2026-12-01&to=2026-12-03", tok, nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("compare = %d, body %s", rec.Code, rec.Body.String())
+	}
+	var series []struct {
+		Code       string `json:"code"`
+		Timeseries []struct {
+			Day    string `json:"day"`
+			Visits int64  `json:"visits"`
+		} `json:"timeseries"`
+	}
+	decode(t, rec, &series)
+	if len(series) != 2 || series[0].Code != a || series[1].Code != b {
+		t.Fatalf("series = %+v, want two entries in order", series)
+	}
+	if len(series[0].Timeseries) != 3 {
+		t.Fatalf("timeseries rows = %d, want 3 zero-filled days", len(series[0].Timeseries))
+	}
+	for _, row := range series[0].Timeseries {
+		if row.Visits != 0 {
+			t.Fatalf("row visits = %d, want 0 (no analytics seeded)", row.Visits)
+		}
+	}
+
+	// An unknown code is ErrNotFound so existence is not leaked.
+	rec = do(t, s, "GET", "/stats/compare?codes="+a+",nope&from=2026-12-01&to=2026-12-03", tok, nil)
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("unknown code = %d, want 404", rec.Code)
+	}
+}

@@ -2,6 +2,7 @@ package main
 
 import (
 	"net/http"
+	"strings"
 	"strconv"
 	"time"
 
@@ -149,4 +150,35 @@ func writeStats(w http.ResponseWriter, st service.Stats) {
 		"window_uniques": st.WindowUniques,
 		"timeseries":     st.Timeseries,
 	})
+}
+
+// getCompare returns the zero-filled daily series for two Links the caller
+// may read, the Link-detail comparison overlay's data source.
+func (s *server) getCompare(w http.ResponseWriter, r *http.Request) {
+	a, b, ok := s.compareCodes(w, r)
+	if !ok {
+		return
+	}
+	from, to := s.linkSvc.AnalyticsWindow(r.URL.Query().Get("from"), r.URL.Query().Get("to"), time.Now().UTC())
+	series, err := s.linkSvc.CompareTimeseries(r.Context(), currentUser(r), a, b, from, to)
+	if err != nil {
+		s.writeServiceError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, series)
+}
+
+// compareCodes parses the codes query into exactly two non-empty codes.
+func (s *server) compareCodes(w http.ResponseWriter, r *http.Request) (string, string, bool) {
+	var codes []string
+	for _, c := range strings.Split(r.URL.Query().Get("codes"), ",") {
+		if c = strings.TrimSpace(c); c != "" {
+			codes = append(codes, c)
+		}
+	}
+	if len(codes) != 2 {
+		writeError(w, http.StatusBadRequest, "codes must be two comma-separated link codes")
+		return "", "", false
+	}
+	return codes[0], codes[1], true
 }

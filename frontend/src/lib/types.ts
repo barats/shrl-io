@@ -140,6 +140,15 @@ export interface DashboardStats {
 	location: DashboardBreakdownGroup;
 }
 
+// One link's zero-filled daily series from the compare endpoint (GET
+// /stats/compare), always returned as a two-element array in codes order.
+export interface CompareLink {
+	code: string;
+	destination: string;
+	remark: string;
+	timeseries: TimeseriesRow[];
+}
+
 // An aggregate dimension breakdown across the caller's links (GET
 // /stats/breakdowns) — the dashboard "More" dialog's data source.
 export interface StatsBreakdown {
