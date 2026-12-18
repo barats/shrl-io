@@ -31,6 +31,16 @@
 	} = $props();
 
 	let query = $state('');
+	// Status filter chips: All is the default and shows every Link.
+	type StatusFilter = 'all' | 'active' | 'scheduled' | 'expired' | 'disabled';
+	const statusFilters: { value: StatusFilter; label: string }[] = [
+		{ value: 'all', label: 'All' },
+		{ value: 'active', label: 'Active' },
+		{ value: 'scheduled', label: 'Scheduled' },
+		{ value: 'expired', label: 'Expired' },
+		{ value: 'disabled', label: 'Disabled' }
+	];
+	let statusFilter = $state<StatusFilter>('all');
 	let copiedCode = $state('');
 	let copyTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -38,23 +48,33 @@
 		if (copyTimer) clearTimeout(copyTimer);
 	});
 
+	function statusOf(l: Link): StatusFilter {
+		if (l.disabled) return 'disabled';
+		if (isExpired(l.expires_at)) return 'expired';
+		if (isScheduled(l.starts_at)) return 'scheduled';
+		return 'active';
+	}
+
 	const activeCount = $derived(
-		links.filter((l) => !l.disabled && !isExpired(l.expires_at) && !isScheduled(l.starts_at))
-			.length
+		links.filter((l) => statusOf(l) === 'active').length
 	);
 
-	const filtered = $derived(
-		query.trim() === ''
-			? links
-			: links.filter((l) => {
-					const q = query.trim().toLowerCase();
-					return (
-						`${l.base_url}/${l.code}`.toLowerCase().includes(q) ||
-						l.destination.toLowerCase().includes(q) ||
-						l.remark.toLowerCase().includes(q)
-					);
-				})
-	);
+	const filtered = $derived.by(() => {
+		let out = links;
+		if (statusFilter !== 'all') {
+			out = out.filter((l) => statusOf(l) === statusFilter);
+		}
+		const q = query.trim().toLowerCase();
+		if (q !== '') {
+			out = out.filter(
+				(l) =>
+					`${l.base_url}/${l.code}`.toLowerCase().includes(q) ||
+					l.destination.toLowerCase().includes(q) ||
+					l.remark.toLowerCase().includes(q)
+			);
+		}
+		return out;
+	});
 
 	async function copyShortUrl(link: Link) {
 		try {
@@ -105,31 +125,57 @@
 			<CardContent class="pt-4">
 				<div class="flex flex-wrap items-center justify-between gap-3 pb-2">
 					<p class="text-sm text-muted-foreground">
-						{links.length} {links.length === 1 ? 'link' : 'links'} · {activeCount} active
+						{filtered.length} of {links.length} {links.length === 1 ? 'link' : 'links'} ·
+						{activeCount} active
 					</p>
-					{#if searchable}
-						<div class="relative w-full max-w-64">
-							<Search
-								class="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
-							/>
-							<Input
-								bind:value={query}
-								type="search"
-								placeholder="Search codes, URLs, remarks"
-								class="pl-8"
-								aria-label="Search links"
-								name="search"
-							/>
-						</div>
-					{/if}
+					<div class="flex flex-wrap items-center gap-3">
+						{#if searchable}
+							<div class="relative w-full max-w-64">
+								<Search
+									class="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
+								/>
+								<Input
+									bind:value={query}
+									type="search"
+									placeholder="Search codes, URLs, remarks"
+									class="pl-8"
+									aria-label="Search links"
+									name="search"
+								/>
+							</div>
+						{/if}
+					</div>
+				</div>
+				<div class="flex flex-wrap items-center gap-1.5 pb-3" role="group" aria-label="Filter by status">
+					{#each statusFilters as f (f.value)}
+						<Button
+							variant={statusFilter === f.value ? 'default' : 'outline'}
+							size="sm"
+							onclick={() => (statusFilter = f.value)}
+							aria-pressed={statusFilter === f.value}
+						>
+							{f.label}
+						</Button>
+					{/each}
 				</div>
 
 				{#if filtered.length === 0}
 					<div class="flex flex-col items-center gap-2 py-10 text-center">
 						<Search class="size-6 text-muted-foreground" />
-						<p class="text-sm font-medium">No Links match your search</p>
-						<Button variant="ghost" size="sm" onclick={() => (query = '')}>
-							Clear search
+						<p class="text-sm font-medium">
+							{query.trim() === ''
+								? 'No Links with this status'
+								: 'No Links match your search'}
+						</p>
+						<Button
+							variant="ghost"
+							size="sm"
+							onclick={() => {
+								query = '';
+								statusFilter = 'all';
+							}}
+						>
+							Clear filters
 						</Button>
 					</div>
 				{:else}
