@@ -352,3 +352,56 @@ func TestLinkExpiryAuthAPI(t *testing.T) {
 		t.Fatalf("bad expires_at = %d, want 400", rec.Code)
 	}
 }
+
+func TestAPIKeyStartsAtLifecycle(t *testing.T) {
+	s := newTestServer(t)
+	_, key := newKeyUser(t, s, "alice")
+	starts := "2027-01-02T03:04:05Z"
+
+	rec := do(t, s, "POST", "/v1/links", key, map[string]any{
+		"destination": "https://example.com",
+		"starts_at":   starts,
+	})
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("create = %d, body %s", rec.Code, rec.Body.String())
+	}
+	var l struct {
+		Code     string  `json:"code"`
+		StartsAt *string `json:"starts_at"`
+	}
+	decode(t, rec, &l)
+	if l.StartsAt == nil || *l.StartsAt != starts {
+		t.Fatalf("starts_at = %v, want %s", l.StartsAt, starts)
+	}
+
+	// Omitting keeps, null clears.
+	rec = do(t, s, "PATCH", "/v1/links/"+l.Code, key, map[string]any{
+		"destination": "https://example.com/v2",
+		"remark":      "edited",
+	})
+	if rec.Code != http.StatusOK {
+		t.Fatalf("patch keep = %d, body %s", rec.Code, rec.Body.String())
+	}
+	decode(t, rec, &l)
+	if l.StartsAt == nil || *l.StartsAt != starts {
+		t.Fatalf("omitted starts_at changed to %v", l.StartsAt)
+	}
+	rec = do(t, s, "PATCH", "/v1/links/"+l.Code, key, map[string]any{
+		"destination": "https://example.com/v2",
+		"remark":      "edited",
+		"starts_at":   nil,
+	})
+	if rec.Code != http.StatusOK {
+		t.Fatalf("patch clear = %d, body %s", rec.Code, rec.Body.String())
+	}
+	decode(t, rec, &l)
+	if l.StartsAt != nil {
+		t.Fatalf("starts_at = %v, want null", l.StartsAt)
+	}
+	if rec := do(t, s, "POST", "/v1/links", key, map[string]any{
+		"destination": "https://example.com",
+		"starts_at":   "not-a-time",
+	}); rec.Code != http.StatusBadRequest {
+		t.Fatalf("bad starts_at = %d, want 400", rec.Code)
+	}
+}

@@ -101,6 +101,7 @@ type CreateLinkInput struct {
 	Remark      string
 	ForwardUTM  bool
 	ExpiresAt   *time.Time
+	StartsAt    *time.Time
 }
 
 // CreateLink validates and persists a Link in Personal (teamID nil) or Team
@@ -135,7 +136,7 @@ func (s *LinkService) CreateLink(ctx context.Context, teamID *int64, creatorID i
 		if err != nil {
 			return nil, err
 		}
-		l := &domain.Link{BaseURL: baseURL, Code: code, Destination: dest, Remark: remark, ForwardUTM: in.ForwardUTM, ExpiresAt: in.ExpiresAt, CreatedBy: creatorID, TeamID: teamID}
+		l := &domain.Link{BaseURL: baseURL, Code: code, Destination: dest, Remark: remark, ForwardUTM: in.ForwardUTM, ExpiresAt: in.ExpiresAt, StartsAt: in.StartsAt, CreatedBy: creatorID, TeamID: teamID}
 		if err := s.links.Create(ctx, l); err == nil {
 			if err := s.linkCache.Put(ctx, l); err != nil {
 				log.Printf("cache put: %v", err)
@@ -194,6 +195,8 @@ type UpdateLinkInput struct {
 	// ExpiresAt is three-state: unset keeps the current expiry, Set with a
 	// nil Value clears it, Set with a Value replaces it.
 	ExpiresAt domain.OptionalTime
+	// StartsAt is three-state with the same semantics as ExpiresAt.
+	StartsAt domain.OptionalTime
 }
 
 // UpdateLink changes a link's destination, remark, and optional forward_utm,
@@ -218,6 +221,9 @@ func (s *LinkService) UpdateLink(ctx context.Context, u *domain.User, code strin
 	}
 	if in.ExpiresAt.Set {
 		l.ExpiresAt = in.ExpiresAt.Value
+	}
+	if in.StartsAt.Set {
+		l.StartsAt = in.StartsAt.Value
 	}
 	if err := s.links.Save(ctx, l); err != nil {
 		return nil, err

@@ -226,6 +226,7 @@ func (s *server) createLinkInScope(w http.ResponseWriter, r *http.Request, teamI
 		Remark      string              `json:"remark"`
 		ForwardUTM  bool                `json:"forward_utm"`
 		ExpiresAt   domain.OptionalTime `json:"expires_at"`
+		StartsAt    domain.OptionalTime `json:"starts_at"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		if errors.Is(err, domain.ErrInvalidOptionalTime) {
@@ -241,6 +242,7 @@ func (s *server) createLinkInScope(w http.ResponseWriter, r *http.Request, teamI
 		Remark:      req.Remark,
 		ForwardUTM:  req.ForwardUTM,
 		ExpiresAt:   req.ExpiresAt.Value,
+		StartsAt:    req.StartsAt.Value,
 	})
 	if err != nil {
 		s.writeServiceError(w, err)
@@ -278,6 +280,8 @@ func (s *server) updateLink(w http.ResponseWriter, r *http.Request) {
 		ForwardUTM  *bool  `json:"forward_utm"`
 		// Three-state: omitted keeps the current expiry, null clears it.
 		ExpiresAt domain.OptionalTime `json:"expires_at"`
+		// Same three-state semantics for the start timestamp (ADR 0025).
+		StartsAt domain.OptionalTime `json:"starts_at"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		if errors.Is(err, domain.ErrInvalidOptionalTime) {
@@ -292,6 +296,7 @@ func (s *server) updateLink(w http.ResponseWriter, r *http.Request) {
 		Remark:      req.Remark,
 		ForwardUTM:  req.ForwardUTM,
 		ExpiresAt:   req.ExpiresAt,
+		StartsAt:    req.StartsAt,
 	})
 	if err != nil {
 		s.writeServiceError(w, err)
@@ -376,6 +381,7 @@ func (s *server) linkJSON(r *http.Request, l *domain.Link) map[string]any {
 		"disabled":    l.Disabled,
 		"forward_utm": l.ForwardUTM,
 		"expires_at":  nil,
+		"starts_at":   nil,
 		"created_by":  s.usernameByID(r, l.CreatedBy),
 		"team_id":     nil,
 		"created_at":  l.CreatedAt,
@@ -388,6 +394,9 @@ func (s *server) linkJSON(r *http.Request, l *domain.Link) map[string]any {
 	}
 	if l.ExpiresAt != nil {
 		out["expires_at"] = l.ExpiresAt.UTC()
+	}
+	if l.StartsAt != nil {
+		out["starts_at"] = l.StartsAt.UTC()
 	}
 	return out
 }

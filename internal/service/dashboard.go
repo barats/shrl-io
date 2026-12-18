@@ -84,7 +84,7 @@ func (s *LinkService) dashboardForLinks(ctx context.Context, links []domain.Link
 	for _, l := range links {
 		if l.Disabled {
 			d.DisabledLinks++
-		} else if !l.Expired(now) {
+		} else if !l.Expired(now) && !l.Scheduled(now) {
 			d.ActiveLinks++
 		}
 		baseURLOf[l.Code] = l.BaseURL

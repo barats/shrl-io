@@ -76,6 +76,15 @@ redirector returns 404 instead of redirecting. Distinct from `Disabled` (a
 the `Link` and its data are preserved.
 _Avoid_: timed out, stale
 
+**Scheduled**:
+A `Link` state in which its optional `StartsAt` timestamp is still in the
+future and the redirector returns 404 instead of redirecting. Distinct from
+`Disabled` and `Expired` (a Link can be Disabled, Expired, and Scheduled at
+once); reversible by moving the timestamp into the past or clearing it, and
+it ends automatically when the timestamp arrives; the Link and its data are
+preserved throughout.
+_Avoid_: pending, future-dated, not yet live
+
 **Delete**:
 The permanent removal of a `Link`. Its `Code` is never automatically reused.
 _Avoid_: remove, purge

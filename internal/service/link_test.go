@@ -360,3 +360,57 @@ func TestLinkExpiryLifecycle(t *testing.T) {
 		t.Error("past expires_at should make the Link expired")
 	}
 }
+
+func TestStartsAtThreeState(t *testing.T) {
+	svc, _, lc := newTestServiceFull(t)
+	ctx := context.Background()
+	alice := &domain.User{ID: 1, Username: "alice"}
+	starts := time.Date(2027, 1, 2, 3, 4, 5, 0, time.UTC)
+
+	l, err := svc.CreateLink(ctx, nil, alice.ID, CreateLinkInput{Destination: "https://example.com", StartsAt: &starts})
+	if err != nil {
+		t.Fatalf("create: %v", err)
+	}
+	if l.StartsAt == nil || !l.StartsAt.Equal(starts) {
+		t.Fatalf("starts_at = %v, want %v", l.StartsAt, starts)
+	}
+	got, ok, _ := lc.Get(ctx, l.Code)
+	if !ok || got.StartsAt == nil || !got.StartsAt.Equal(starts) {
+		t.Fatalf("cached starts_at = %v (ok %v), want %v", got.StartsAt, ok, starts)
+	}
+
+	// Omitting keeps the current value.
+	if _, err := svc.UpdateLink(ctx, alice, l.Code, UpdateLinkInput{Destination: "https://example.com/v2", Remark: "r"}); err != nil {
+		t.Fatalf("omitted update: %v", err)
+	}
+	l, _ = svc.GetLink(ctx, alice, l.Code)
+	if l.StartsAt == nil || !l.StartsAt.Equal(starts) {
+		t.Fatalf("omitted start changed value to %v", l.StartsAt)
+	}
+
+	// Explicit null clears it in both the row and the cache.
+	if _, err := svc.UpdateLink(ctx, alice, l.Code, UpdateLinkInput{
+		Destination: "https://example.com/v2", Remark: "r",
+		StartsAt: domain.OptionalTime{Set: true, Value: nil},
+	}); err != nil {
+		t.Fatalf("clear start: %v", err)
+	}
+	l, _ = svc.GetLink(ctx, alice, l.Code)
+	if l.StartsAt != nil {
+		t.Fatalf("starts_at = %v, want nil", l.StartsAt)
+	}
+	got, ok, _ = lc.Get(ctx, l.Code)
+	if !ok || got.StartsAt != nil {
+		t.Fatalf("cached starts_at = %v (ok %v), want nil", got.StartsAt, ok)
+	}
+
+	// A past timestamp is accepted and makes the Link immediately live.
+	past := time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC)
+	started, err := svc.CreateLink(ctx, nil, alice.ID, CreateLinkInput{Destination: "https://example.com/live", StartsAt: &past})
+	if err != nil {
+		t.Fatalf("create past start: %v", err)
+	}
+	if started.Scheduled(time.Now()) {
+		t.Error("past starts_at should not leave the Link scheduled")
+	}
+}
