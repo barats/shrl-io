@@ -2,6 +2,7 @@ import type {
 	AnalyticsResponse,
 	ApiKey,
 	BreakdownResponse,
+	CompareLink,
 	DashboardStats,
 	DashboardTopLink,
 	InviteCode,
@@ -47,6 +48,7 @@ export interface CreateLinkInput {
 	remark?: string;
 	forward_utm?: boolean;
 	expires_at?: string;
+	starts_at?: string;
 }
 
 export const api = {
@@ -74,6 +76,18 @@ export const api = {
 		return req<Link[]>('links');
 	},
 
+	async compareLinks(
+		codeA: string,
+		codeB: string,
+		from?: string,
+		to?: string
+	): Promise<CompareLink[]> {
+		const q = new URLSearchParams({ codes: `${codeA},${codeB}` });
+		if (from) q.set('from', from);
+		if (to) q.set('to', to);
+		return req<CompareLink[]>(`stats/compare?${q}`);
+	},
+
 	async createLink(input: CreateLinkInput): Promise<Link> {
 		return req<Link>('links', {
 			method: 'POST',
@@ -92,7 +106,9 @@ export const api = {
 		remark = '',
 		forwardUtm = false,
 		// undefined keeps the current expiry, null clears it, a timestamp sets it.
-		expiresAt: string | null | undefined = undefined
+		expiresAt: string | null | undefined = undefined,
+		// Same three-state semantics for the start timestamp.
+		startsAt: string | null | undefined = undefined
 	): Promise<Link> {
 		const body: Record<string, unknown> = {
 			destination,
@@ -100,6 +116,7 @@ export const api = {
 			forward_utm: forwardUtm
 		};
 		if (expiresAt !== undefined) body.expires_at = expiresAt;
+		if (startsAt !== undefined) body.starts_at = startsAt;
 		return req<Link>(
 			`links/${encodeURIComponent(code)}`,
 			{
@@ -112,7 +129,12 @@ export const api = {
 
 	async setDisabled(code: string, disabled: boolean): Promise<Link> {
 		const action = disabled ? 'disable' : 'enable';
-		return req<Link>(`links/${encodeURIComponent(code)}/${action}`, { method: 'POST' });
+		return req<Link>(`links/${encodeURIComponent(code)}/${action}`, {
+			// A content-type is required: SvelteKit's CSRF guard rejects
+			// bodyless POSTs as cross-site form submissions.
+			method: 'POST',
+			headers: { 'content-type': 'application/json' }
+		});
 	},
 
 	async deleteLink(code: string): Promise<void> {
@@ -241,7 +263,10 @@ export const api = {
 	},
 
 	async logout(): Promise<void> {
-		await fetch('/api/logout', { method: 'POST' });
+		await fetch('/api/logout', {
+			method: 'POST',
+			headers: { 'content-type': 'application/json' }
+		});
 	},
 
 	async me(): Promise<User> {
@@ -336,7 +361,10 @@ export const api = {
 	// --- Invite codes ---
 
 	async createInvite(id: string): Promise<InviteCode> {
-		return req<InviteCode>(`teams/${id}/invites`, { method: 'POST' });
+		return req<InviteCode>(`teams/${id}/invites`, {
+			method: 'POST',
+			headers: { 'content-type': 'application/json' }
+		});
 	},
 
 	async listInvites(id: string): Promise<InviteCode[]> {
@@ -382,7 +410,10 @@ export const api = {
 	},
 
 	async resetUserPassword(id: number): Promise<{ password: string }> {
-		return req<{ password: string }>(`users/${id}/reset`, { method: 'POST' });
+		return req<{ password: string }>(`users/${id}/reset`, {
+			method: 'POST',
+			headers: { 'content-type': 'application/json' }
+		});
 	},
 
 	// --- Settings ---

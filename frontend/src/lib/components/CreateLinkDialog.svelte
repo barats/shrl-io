@@ -34,6 +34,7 @@
 	let createRemark = $state('');
 	let createForwardUTM = $state(false);
 	let createExpiresAt = $state('');
+	let createStartsAt = $state('');
 	let creating = $state(false);
 	let error = $state('');
 
@@ -44,6 +45,7 @@
 		createRemark = '';
 		createForwardUTM = false;
 		createExpiresAt = '';
+		createStartsAt = '';
 		error = '';
 	});
 
@@ -56,7 +58,8 @@
 				destination: createDestination,
 				remark: createRemark || undefined,
 				forward_utm: createForwardUTM,
-				expires_at: localInputToUTC(createExpiresAt)
+				expires_at: localInputToUTC(createExpiresAt),
+				starts_at: localInputToUTC(createStartsAt)
 			};
 			if (teamId !== undefined) {
 				await api.createTeamLink(teamId, input);
@@ -134,6 +137,17 @@
 					bind:value={createExpiresAt}
 				/>
 				<p class="text-xs text-muted-foreground">Local time. Leave empty for no expiry.</p>
+			</div>
+			<div class="space-y-2">
+				<Label for="dlg-starts-at">Starts at (optional)</Label>
+				<Input
+					id="dlg-starts-at"
+					type="datetime-local"
+					bind:value={createStartsAt}
+				/>
+				<p class="text-xs text-muted-foreground">
+					Local time. The Link returns 404 until then; leave empty to go live now.
+				</p>
 			</div>
 			<div class="flex items-start gap-2">
 				<Checkbox id="dlg-forward-utm" bind:checked={createForwardUTM} class="mt-0.5" />

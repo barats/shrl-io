@@ -6,6 +6,7 @@ export interface Link {
 	disabled: boolean;
 	forward_utm: boolean;
 	expires_at: string | null;
+	starts_at: string | null;
 	created_by: string;
 	team_id: string | null;
 	created_at: string;
@@ -137,6 +138,15 @@ export interface DashboardStats {
 	sources: DashboardBreakdownItem[];
 	environment: DashboardBreakdownGroup;
 	location: DashboardBreakdownGroup;
+}
+
+// One link's zero-filled daily series from the compare endpoint (GET
+// /stats/compare), always returned as a two-element array in codes order.
+export interface CompareLink {
+	code: string;
+	destination: string;
+	remark: string;
+	timeseries: TimeseriesRow[];
 }
 
 // An aggregate dimension breakdown across the caller's links (GET

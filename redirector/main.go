@@ -97,6 +97,12 @@ func newHandler(rdb *redis.Client, cfg config) http.Handler {
 			writeNotFound(w)
 			return
 		}
+		if cl.Scheduled(time.Now()) {
+			// A scheduled Link stays cached so it goes live at its start time
+			// without a DB read here (ADR 0025).
+			writeNotFound(w)
+			return
+		}
 		// Detached context: r.Context() is cancelled when this handler returns.
 		utm := analytics.UTMValues(r.URL.Query())
 		go analyticsCache.RecordVisit(context.Background(), host, code, clientIP(r), r.UserAgent(), r.Referer(), utm)
@@ -155,10 +161,10 @@ func writeRateLimit(w http.ResponseWriter, retryAfter time.Duration) {
 func writeNotFound(w http.ResponseWriter) {
 	writeErrorPage(w, http.StatusNotFound, errPage{
 		Title:       "Link not found — shrl.io",
-		Description: "This short link does not exist, has been disabled, or has expired.",
+		Description: "This short link does not exist, has been disabled, has expired, or is not yet active.",
 		Status:      "404 Not Found",
 		Heading:     "This link is not available",
-		Message:     "The link you followed does not exist, has been disabled, or has expired.",
+		Message:     "The link you followed does not exist, has been disabled, has expired, or is not yet active.",
 		HomeURL:     homeURL,
 	})
 }

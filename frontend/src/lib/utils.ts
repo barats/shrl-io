@@ -43,6 +43,14 @@ export function isExpired(iso: string | null | undefined): boolean {
 	return Number.isFinite(t) && Date.now() >= t;
 }
 
+// True while the Link's start timestamp is still in the future (inclusive
+// boundary: at starts_at the Link is live).
+export function isScheduled(iso: string | null | undefined): boolean {
+	if (!iso) return false;
+	const t = Date.parse(iso);
+	return Number.isFinite(t) && Date.now() < t;
+}
+
 // Converts a datetime-local input value (the user's local time) to a UTC
 // RFC 3339 timestamp for the API. Returns undefined for an empty input.
 export function localInputToUTC(value: string): string | undefined {

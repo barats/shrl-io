@@ -97,8 +97,11 @@ the api service logs. For HTTPS, pinning releases, and upgrade notes, see
 - **Remark**: an optional note on a Link so you can remember what it does;
   editable after creation.
 - **QR codes**: every Link's detail page shows a QR code for its short URL,
-  generated entirely in the browser and downloadable as a 1024px PNG — no
-  server round-trip.
+  generated entirely in the browser and downloadable as a PNG up to 1024px —
+  no server round-trip. Foreground and background colors, image size, and
+  margin are customizable per session with a reset to defaults; color pairs
+  the library rejects fall back to the defaults instead of rendering an
+  unscannable code.
 - **Full lifecycle**: create, list, get, update the Destination and expiry,
   disable, enable, or delete a Link.
 - **Disabled** Links return 404 from the redirector (reversible — the Link and
@@ -109,6 +112,12 @@ the api service logs. For HTTPS, pinning releases, and upgrade notes, see
   Visit, while the Link and its analytics are preserved. Expiry is reversible:
   extend or clear the timestamp to restore it. Expired is distinct from
   Disabled and shown with its own badge.
+- **Start scheduling**: a Link may carry an optional start time (`starts_at`).
+  Before it, the Link is Scheduled — the redirector returns 404 and records no
+  Visit, and the Link goes live automatically when the timestamp arrives.
+  Scheduling is reversible: move the timestamp into the past or clear it to
+  make the Link live immediately. Scheduled Links are excluded from the Active
+  card and shown with their own badge.
 
 ### Analytics & tracking
 
@@ -121,6 +130,10 @@ the api service logs. For HTTPS, pinning releases, and upgrade notes, see
 - **Period comparison**: headline cards show the delta against the
   equal-length period immediately before the selected range, and the chart
   overlays a muted previous-visits series; All-time hides comparison.
+- **Two-Link comparison**: from a Link's detail page, pick a second Link and
+  overlay its visits over the same range (GET `stats/compare` on the Internal
+  API and `v1/stats/compare` on the Auth API, both requiring read access to
+  both Links). Timeseries only; All-time hides the picker.
 - **CSV export**: download the daily time series or any breakdown table as
   RFC 4180 CSV from the browser; breakdown exports fetch every row.
 - **Campaign breakdowns**: the personal and team dashboards include a
@@ -519,15 +532,19 @@ UI is frontend-only (ADR 0015) and is not documented here.
 ### API model
 
 A Link is a JSON object: `base_url`, `code`, `destination`, `remark`,
-`forward_utm`, `disabled`, `expires_at`, `created_by`, `team_id`, `created_at`,
-`updated_at`. `team_id` is `null` for Personal Links. `forward_utm` (default
+`forward_utm`, `disabled`, `expires_at`, `starts_at`, `created_by`, `team_id`,
+`created_at`, `updated_at`. `team_id` is `null` for Personal Links. `forward_utm` (default
 `false`) appends the six recognized `utm_*` parameters from a Visitor's short
 URL to the Destination on Redirect; a same-named parameter on the Destination
 is overridden, other Destination query parameters are preserved, and empty
 values are skipped. `forward_utm` may be omitted from a PATCH to keep its
 current value. `expires_at` is an RFC 3339 timestamp or `null` (no expiry);
 once it passes, the Link returns 404 and records no Visit. On PATCH, omitting
-`expires_at` keeps the current expiry and `null` clears it.
+`expires_at` keeps the current expiry and `null` clears it. `starts_at` is the
+start-time counterpart (ADR 0025): an RFC 3339 timestamp or `null` (no
+scheduling); before it, the Link returns 404 and records no Visit, and it goes
+live when the timestamp arrives. On PATCH, omitting `starts_at` keeps the
+current value and `null` clears it.
 
 Teams are the ownership boundary for Links: a Link belongs to exactly one Team
 or is Personal (no Team), and a Link's Team is fixed — it never moves. Team
@@ -572,6 +589,7 @@ not exposed. Requests are rate-limited per IP and per key (see the Auth API
 | GET    | `/v1/links/{code}/analytics/timeseries` | Daily visit buckets in the window, ascending      |
 | GET    | `/v1/links/{code}/analytics/breakdowns` | Top-N dimension values in the window              |
 | GET    | `/v1/stats`                            | Dashboard totals and daily timeseries for the caller's Personal Links |
+| GET    | `/v1/stats/compare`                    | Two Links' zero-filled daily series (read access to both required) |
 | GET    | `/v1/teams`                            | List the caller's Teams (with their role)          |
 | GET    | `/v1/teams/{id}`                       | Team details (members and admins)                   |
 | GET    | `/v1/teams/{id}/links`                 | The Team's Links, read-only for members             |
@@ -587,7 +605,7 @@ revoked on the Profile page of the UI.
 
 This project uses a precise domain vocabulary (Link, Code, Base URL,
 Destination, Remark, Visit, Visitor, Bot, Location, UTM Parameter, Forward UTM,
-Campaign, Redirect, Disabled, Expired, Delete,
+Campaign, Redirect, Disabled, Expired, Scheduled, Delete,
 User, Admin, Creator, Personal Link, Team, Team Link, Team Owner, Team Member,
 Invite Code, Token, Password). See [`CONTEXT.md`](CONTEXT.md) for definitions
 and the words to avoid.

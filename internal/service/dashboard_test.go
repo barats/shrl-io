@@ -402,3 +402,51 @@ func TestDashboardExpiryCounts(t *testing.T) {
 		t.Errorf("disabled = %d, want 1", d.DisabledLinks)
 	}
 }
+
+func TestDashboardScheduledCounts(t *testing.T) {
+	svc, _, _ := newTestServiceFull(t)
+	ctx := context.Background()
+	alice := &domain.User{ID: 1, Username: "alice"}
+	future := time.Now().Add(time.Hour)
+	past := time.Now().Add(-time.Hour)
+
+	if _, err := svc.CreateLink(ctx, nil, alice.ID, CreateLinkInput{Destination: "https://example.com/active"}); err != nil {
+		t.Fatalf("create active: %v", err)
+	}
+	scheduledLink, err := svc.CreateLink(ctx, nil, alice.ID, CreateLinkInput{Destination: "https://example.com/scheduled", StartsAt: &future})
+	if err != nil {
+		t.Fatalf("create scheduled: %v", err)
+	}
+	// A link with both a start and an expiry that already passed is expired,
+	// not active, even though its start time has passed too.
+	if _, err := svc.CreateLink(ctx, nil, alice.ID, CreateLinkInput{Destination: "https://example.com/started", StartsAt: &past, ExpiresAt: &past}); err != nil {
+		t.Fatalf("create started-expired: %v", err)
+	}
+
+	now := time.Now()
+	d, err := svc.GetDashboard(ctx, alice.ID, now.AddDate(0, 0, -30), now)
+	if err != nil {
+		t.Fatalf("dashboard: %v", err)
+	}
+	if d.TotalLinks != 3 {
+		t.Errorf("total = %d, want 3", d.TotalLinks)
+	}
+	if d.ActiveLinks != 1 {
+		t.Errorf("active = %d, want 1 (a scheduled link is not active)", d.ActiveLinks)
+	}
+	if d.DisabledLinks != 0 {
+		t.Errorf("disabled = %d, want 0", d.DisabledLinks)
+	}
+
+	// Clearing the start time makes the scheduled link active again.
+	if _, err := svc.UpdateLink(ctx, alice, scheduledLink.Code, UpdateLinkInput{Destination: "https://example.com/scheduled", StartsAt: domain.OptionalTime{Set: true}}); err != nil {
+		t.Fatalf("clear starts_at: %v", err)
+	}
+	d2, err := svc.GetDashboard(ctx, alice.ID, now.AddDate(0, 0, -30), now)
+	if err != nil {
+		t.Fatalf("dashboard after clear: %v", err)
+	}
+	if d2.ActiveLinks != 2 {
+		t.Errorf("active after clear = %d, want 2", d2.ActiveLinks)
+	}
+}

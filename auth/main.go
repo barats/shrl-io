@@ -126,6 +126,7 @@ func (s *server) routes() *http.ServeMux {
 	mux.HandleFunc("GET /v1/links/{code}/analytics/timeseries", s.getAnalyticsTimeseries)
 	mux.HandleFunc("GET /v1/links/{code}/analytics/breakdowns", s.getAnalyticsBreakdowns)
 	mux.HandleFunc("GET /v1/stats", s.getStats)
+	mux.HandleFunc("GET /v1/stats/compare", s.getCompare)
 	mux.HandleFunc("GET /v1/teams/{id}/stats", s.getTeamStats)
 	return mux
 }
@@ -226,6 +227,7 @@ func (s *server) createLinkInScope(w http.ResponseWriter, r *http.Request, teamI
 		Remark      string              `json:"remark"`
 		ForwardUTM  bool                `json:"forward_utm"`
 		ExpiresAt   domain.OptionalTime `json:"expires_at"`
+		StartsAt    domain.OptionalTime `json:"starts_at"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		if errors.Is(err, domain.ErrInvalidOptionalTime) {
@@ -241,6 +243,7 @@ func (s *server) createLinkInScope(w http.ResponseWriter, r *http.Request, teamI
 		Remark:      req.Remark,
 		ForwardUTM:  req.ForwardUTM,
 		ExpiresAt:   req.ExpiresAt.Value,
+		StartsAt:    req.StartsAt.Value,
 	})
 	if err != nil {
 		s.writeServiceError(w, err)
@@ -278,6 +281,8 @@ func (s *server) updateLink(w http.ResponseWriter, r *http.Request) {
 		ForwardUTM  *bool  `json:"forward_utm"`
 		// Three-state: omitted keeps the current expiry, null clears it.
 		ExpiresAt domain.OptionalTime `json:"expires_at"`
+		// Same three-state semantics for the start timestamp (ADR 0025).
+		StartsAt domain.OptionalTime `json:"starts_at"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		if errors.Is(err, domain.ErrInvalidOptionalTime) {
@@ -292,6 +297,7 @@ func (s *server) updateLink(w http.ResponseWriter, r *http.Request) {
 		Remark:      req.Remark,
 		ForwardUTM:  req.ForwardUTM,
 		ExpiresAt:   req.ExpiresAt,
+		StartsAt:    req.StartsAt,
 	})
 	if err != nil {
 		s.writeServiceError(w, err)
@@ -376,6 +382,7 @@ func (s *server) linkJSON(r *http.Request, l *domain.Link) map[string]any {
 		"disabled":    l.Disabled,
 		"forward_utm": l.ForwardUTM,
 		"expires_at":  nil,
+		"starts_at":   nil,
 		"created_by":  s.usernameByID(r, l.CreatedBy),
 		"team_id":     nil,
 		"created_at":  l.CreatedAt,
@@ -388,6 +395,9 @@ func (s *server) linkJSON(r *http.Request, l *domain.Link) map[string]any {
 	}
 	if l.ExpiresAt != nil {
 		out["expires_at"] = l.ExpiresAt.UTC()
+	}
+	if l.StartsAt != nil {
+		out["starts_at"] = l.StartsAt.UTC()
 	}
 	return out
 }
@@ -577,4 +587,36 @@ func writeJSON(w http.ResponseWriter, status int, v interface{}) {
 
 func writeError(w http.ResponseWriter, status int, msg string) {
 	writeJSON(w, status, map[string]string{"error": msg})
+}
+
+// getCompare is the Auth API's counterpart of the Internal API's
+// stats/compare: the daily series for two Links the key owner may read
+// (ADR 0016 parity).
+func (s *server) getCompare(w http.ResponseWriter, r *http.Request) {
+	a, b, ok := s.compareCodes(w, r)
+	if !ok {
+		return
+	}
+	from, to := s.svc.AnalyticsWindow(r.URL.Query().Get("from"), r.URL.Query().Get("to"), time.Now().UTC())
+	series, err := s.svc.CompareTimeseries(r.Context(), currentUser(r), a, b, from, to)
+	if err != nil {
+		s.writeServiceError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, series)
+}
+
+// compareCodes parses the codes query into exactly two non-empty codes.
+func (s *server) compareCodes(w http.ResponseWriter, r *http.Request) (string, string, bool) {
+	var codes []string
+	for _, c := range strings.Split(r.URL.Query().Get("codes"), ",") {
+		if c = strings.TrimSpace(c); c != "" {
+			codes = append(codes, c)
+		}
+	}
+	if len(codes) != 2 {
+		writeError(w, http.StatusBadRequest, "codes must be two comma-separated link codes")
+		return "", "", false
+	}
+	return codes[0], codes[1], true
 }

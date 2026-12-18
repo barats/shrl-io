@@ -101,6 +101,7 @@ type CreateLinkInput struct {
 	Remark      string
 	ForwardUTM  bool
 	ExpiresAt   *time.Time
+	StartsAt    *time.Time
 }
 
 // CreateLink validates and persists a Link in Personal (teamID nil) or Team
@@ -135,7 +136,7 @@ func (s *LinkService) CreateLink(ctx context.Context, teamID *int64, creatorID i
 		if err != nil {
 			return nil, err
 		}
-		l := &domain.Link{BaseURL: baseURL, Code: code, Destination: dest, Remark: remark, ForwardUTM: in.ForwardUTM, ExpiresAt: in.ExpiresAt, CreatedBy: creatorID, TeamID: teamID}
+		l := &domain.Link{BaseURL: baseURL, Code: code, Destination: dest, Remark: remark, ForwardUTM: in.ForwardUTM, ExpiresAt: in.ExpiresAt, StartsAt: in.StartsAt, CreatedBy: creatorID, TeamID: teamID}
 		if err := s.links.Create(ctx, l); err == nil {
 			if err := s.linkCache.Put(ctx, l); err != nil {
 				log.Printf("cache put: %v", err)
@@ -194,6 +195,8 @@ type UpdateLinkInput struct {
 	// ExpiresAt is three-state: unset keeps the current expiry, Set with a
 	// nil Value clears it, Set with a Value replaces it.
 	ExpiresAt domain.OptionalTime
+	// StartsAt is three-state with the same semantics as ExpiresAt.
+	StartsAt domain.OptionalTime
 }
 
 // UpdateLink changes a link's destination, remark, and optional forward_utm,
@@ -218,6 +221,9 @@ func (s *LinkService) UpdateLink(ctx context.Context, u *domain.User, code strin
 	}
 	if in.ExpiresAt.Set {
 		l.ExpiresAt = in.ExpiresAt.Value
+	}
+	if in.StartsAt.Set {
+		l.StartsAt = in.StartsAt.Value
 	}
 	if err := s.links.Save(ctx, l); err != nil {
 		return nil, err
@@ -414,6 +420,58 @@ func (s *LinkService) GetTimeseries(ctx context.Context, u *domain.User, code st
 		rows = []domain.DailyStats{}
 	}
 	return rows, err
+}
+
+// LinkSeries is one compared Link's display info and its zero-filled daily
+// series over the window.
+type LinkSeries struct {
+	Code        string              `json:"code"`
+	Destination string              `json:"destination"`
+	Remark      string              `json:"remark"`
+	Timeseries  []domain.DailyStats `json:"timeseries"`
+}
+
+// CompareTimeseries returns the zero-filled daily series for exactly two
+// Links the user may read, aligned on the same day range. A Link the caller
+// cannot read is ErrNotFound, so existence is not leaked. Read from the
+// analytics aggregates only (ADR 0003).
+func (s *LinkService) CompareTimeseries(ctx context.Context, u *domain.User, codeA, codeB string, from, to time.Time) ([]LinkSeries, error) {
+	out := make([]LinkSeries, 0, 2)
+	for _, code := range []string{codeA, codeB} {
+		l, err := s.GetLink(ctx, u, code)
+		if err != nil {
+			return nil, err
+		}
+		rows, err := s.analytics.GetTimeseries(ctx, code, from, to)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, LinkSeries{
+			Code:        l.Code,
+			Destination: l.Destination,
+			Remark:      l.Remark,
+			Timeseries:  zeroFillDaily(rows, from, to),
+		})
+	}
+	return out, nil
+}
+
+// zeroFillDaily returns one row per day in [from, to], missing days zeroed.
+func zeroFillDaily(rows []domain.DailyStats, from, to time.Time) []domain.DailyStats {
+	byDay := make(map[string]domain.DailyStats, len(rows))
+	for _, r := range rows {
+		byDay[r.Day.Format("2006-01-02")] = r
+	}
+	out := make([]domain.DailyStats, 0, 32)
+	for day := from; !day.After(to); day = day.AddDate(0, 0, 1) {
+		key := day.Format("2006-01-02")
+		if r, ok := byDay[key]; ok {
+			out = append(out, r)
+		} else {
+			out = append(out, domain.DailyStats{Day: day})
+		}
+	}
+	return out
 }
 
 // BreakdownItem is one dimension value with its window total.

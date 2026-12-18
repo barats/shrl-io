@@ -19,6 +19,10 @@ type Link struct {
 	// nil means no expiry (ADR 0022). Expired Links are preserved and can be
 	// restored by extending or clearing the timestamp.
 	ExpiresAt *time.Time `json:"expires_at"`
+	// StartsAt optionally delays the Link from redirecting until it arrives;
+	// nil means no scheduling (ADR 0025). Scheduled Links are preserved and
+	// become serveable when the timestamp arrives or is cleared.
+	StartsAt *time.Time `json:"starts_at"`
 	CreatedBy int64      `json:"created_by" gorm:"index"`
 	TeamID    *int64     `json:"team_id" gorm:"index"`
 	CreatedAt time.Time  `json:"created_at"`
@@ -29,4 +33,10 @@ type Link struct {
 // boundary is inclusive: at ExpiresAt the Link is already expired.
 func (l *Link) Expired(now time.Time) bool {
 	return l.ExpiresAt != nil && !now.Before(*l.ExpiresAt)
+}
+
+// Scheduled reports whether the Link's start timestamp is still in the
+// future. The boundary is inclusive: at StartsAt the Link is already live.
+func (l *Link) Scheduled(now time.Time) bool {
+	return l.StartsAt != nil && now.Before(*l.StartsAt)
 }

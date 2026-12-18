@@ -7,8 +7,9 @@ import (
 )
 
 // ErrInvalidOptionalTime is returned when a JSON value for an optional
-// timestamp is neither null nor an RFC 3339 string.
-var ErrInvalidOptionalTime = errors.New("expires_at must be an RFC 3339 timestamp or null")
+// timestamp field (expires_at, starts_at) is neither null nor an RFC 3339
+// string.
+var ErrInvalidOptionalTime = errors.New("optional timestamps must be an RFC 3339 value or null")
 
 // OptionalTime distinguishes three JSON states in an update request: the
 // field was omitted (Set false, keep the current value), it was null (Set

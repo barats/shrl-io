@@ -145,6 +145,38 @@ func TestExpiredLinkNotFoundAndNotRecorded(t *testing.T) {
 	}
 }
 
+func TestScheduledLinkNotFoundAndNotRecorded(t *testing.T) {
+	h, rdb := testHandler(t, config{ipLimit: 0, linkLimit: 0})
+	future := time.Now().Add(time.Hour)
+	if err := cache.NewLinkCache(rdb).Put(context.Background(), &domain.Link{
+		BaseURL:     "https://shrl.io",
+		Code:        "soon",
+		Destination: "https://example.com/dest",
+		StartsAt:    &future,
+	}); err != nil {
+		t.Fatalf("seed scheduled link: %v", err)
+	}
+	if rr := get(t, h, "localhost", "soon", "192.0.2.1"); rr.Code != http.StatusNotFound {
+		t.Fatalf("scheduled link: status = %d, want 404", rr.Code)
+	}
+	if n, err := rdb.XLen(context.Background(), "visits").Result(); err != nil || n != 0 {
+		t.Fatalf("visits stream length = %d (err %v), want 0", n, err)
+	}
+
+	past := time.Now().Add(-time.Hour)
+	if err := cache.NewLinkCache(rdb).Put(context.Background(), &domain.Link{
+		BaseURL:     "https://shrl.io",
+		Code:        "live",
+		Destination: "https://example.com/dest",
+		StartsAt:    &past,
+	}); err != nil {
+		t.Fatalf("seed started link: %v", err)
+	}
+	if rr := get(t, h, "localhost", "live", "192.0.2.1"); rr.Code != http.StatusFound {
+		t.Fatalf("link whose start time passed: status = %d, want 302", rr.Code)
+	}
+}
+
 func TestRedirectHasNoXRobotsTag(t *testing.T) {
 	h, rdb := testHandler(t, config{ipLimit: 0, linkLimit: 0})
 	seedLink(t, rdb, "abc", "https://example.com/dest")

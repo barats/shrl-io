@@ -352,3 +352,100 @@ func TestLinkExpiryAuthAPI(t *testing.T) {
 		t.Fatalf("bad expires_at = %d, want 400", rec.Code)
 	}
 }
+
+func TestAPIKeyStartsAtLifecycle(t *testing.T) {
+	s := newTestServer(t)
+	_, key := newKeyUser(t, s, "alice")
+	starts := "2027-01-02T03:04:05Z"
+
+	rec := do(t, s, "POST", "/v1/links", key, map[string]any{
+		"destination": "https://example.com",
+		"starts_at":   starts,
+	})
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("create = %d, body %s", rec.Code, rec.Body.String())
+	}
+	var l struct {
+		Code     string  `json:"code"`
+		StartsAt *string `json:"starts_at"`
+	}
+	decode(t, rec, &l)
+	if l.StartsAt == nil || *l.StartsAt != starts {
+		t.Fatalf("starts_at = %v, want %s", l.StartsAt, starts)
+	}
+
+	// Omitting keeps, null clears.
+	rec = do(t, s, "PATCH", "/v1/links/"+l.Code, key, map[string]any{
+		"destination": "https://example.com/v2",
+		"remark":      "edited",
+	})
+	if rec.Code != http.StatusOK {
+		t.Fatalf("patch keep = %d, body %s", rec.Code, rec.Body.String())
+	}
+	decode(t, rec, &l)
+	if l.StartsAt == nil || *l.StartsAt != starts {
+		t.Fatalf("omitted starts_at changed to %v", l.StartsAt)
+	}
+	rec = do(t, s, "PATCH", "/v1/links/"+l.Code, key, map[string]any{
+		"destination": "https://example.com/v2",
+		"remark":      "edited",
+		"starts_at":   nil,
+	})
+	if rec.Code != http.StatusOK {
+		t.Fatalf("patch clear = %d, body %s", rec.Code, rec.Body.String())
+	}
+	decode(t, rec, &l)
+	if l.StartsAt != nil {
+		t.Fatalf("starts_at = %v, want null", l.StartsAt)
+	}
+	if rec := do(t, s, "POST", "/v1/links", key, map[string]any{
+		"destination": "https://example.com",
+		"starts_at":   "not-a-time",
+	}); rec.Code != http.StatusBadRequest {
+		t.Fatalf("bad starts_at = %d, want 400", rec.Code)
+	}
+}
+
+func TestAPIKeyStatsCompare(t *testing.T) {
+	s := newTestServer(t)
+	_, key := newKeyUser(t, s, "alice")
+
+	mk := func(dest string) string {
+		rec := do(t, s, "POST", "/v1/links", key, map[string]any{"destination": dest})
+		if rec.Code != http.StatusCreated {
+			t.Fatalf("create = %d, body %s", rec.Code, rec.Body.String())
+		}
+		var l struct {
+			Code string `json:"code"`
+		}
+		decode(t, rec, &l)
+		return l.Code
+	}
+	a, b := mk("https://example.com/a"), mk("https://example.com/b")
+
+	rec := do(t, s, "GET", "/v1/stats/compare?codes="+a+","+b+"&from=2026-12-01&to=2026-12-02", key, nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("compare = %d, body %s", rec.Code, rec.Body.String())
+	}
+	var series []struct {
+		Code       string `json:"code"`
+		Timeseries []struct {
+			Day    string `json:"day"`
+			Visits int64  `json:"visits"`
+		} `json:"timeseries"`
+	}
+	decode(t, rec, &series)
+	if len(series) != 2 || series[0].Code != a || series[1].Code != b {
+		t.Fatalf("series = %+v, want two entries in order", series)
+	}
+	if len(series[0].Timeseries) != 2 {
+		t.Fatalf("timeseries rows = %d, want 2 zero-filled days", len(series[0].Timeseries))
+	}
+
+	if rec := do(t, s, "GET", "/v1/stats/compare?codes="+a, key, nil); rec.Code != http.StatusBadRequest {
+		t.Fatalf("one code = %d, want 400", rec.Code)
+	}
+	if rec := do(t, s, "GET", "/v1/stats/compare?codes="+a+",nope&from=2026-12-01&to=2026-12-02", key, nil); rec.Code != http.StatusNotFound {
+		t.Fatalf("unknown code = %d, want 404", rec.Code)
+	}
+}
