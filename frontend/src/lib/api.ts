@@ -116,7 +116,12 @@ export const api = {
 
 	async setDisabled(code: string, disabled: boolean): Promise<Link> {
 		const action = disabled ? 'disable' : 'enable';
-		return req<Link>(`links/${encodeURIComponent(code)}/${action}`, { method: 'POST' });
+		return req<Link>(`links/${encodeURIComponent(code)}/${action}`, {
+			// A content-type is required: SvelteKit's CSRF guard rejects
+			// bodyless POSTs as cross-site form submissions.
+			method: 'POST',
+			headers: { 'content-type': 'application/json' }
+		});
 	},
 
 	async deleteLink(code: string): Promise<void> {
@@ -245,7 +250,10 @@ export const api = {
 	},
 
 	async logout(): Promise<void> {
-		await fetch('/api/logout', { method: 'POST' });
+		await fetch('/api/logout', {
+			method: 'POST',
+			headers: { 'content-type': 'application/json' }
+		});
 	},
 
 	async me(): Promise<User> {
@@ -340,7 +348,10 @@ export const api = {
 	// --- Invite codes ---
 
 	async createInvite(id: string): Promise<InviteCode> {
-		return req<InviteCode>(`teams/${id}/invites`, { method: 'POST' });
+		return req<InviteCode>(`teams/${id}/invites`, {
+			method: 'POST',
+			headers: { 'content-type': 'application/json' }
+		});
 	},
 
 	async listInvites(id: string): Promise<InviteCode[]> {
@@ -386,7 +397,10 @@ export const api = {
 	},
 
 	async resetUserPassword(id: number): Promise<{ password: string }> {
-		return req<{ password: string }>(`users/${id}/reset`, { method: 'POST' });
+		return req<{ password: string }>(`users/${id}/reset`, {
+			method: 'POST',
+			headers: { 'content-type': 'application/json' }
+		});
 	},
 
 	// --- Settings ---
