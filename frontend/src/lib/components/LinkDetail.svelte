@@ -7,6 +7,7 @@
 		friendlyDate,
 		friendlyDateTime,
 		isExpired,
+		isScheduled,
 		localInputToUTC,
 		utcToLocalInput
 	} from '$lib/utils';
@@ -83,6 +84,7 @@
 	let editRemark = $state('');
 	let editForwardUTM = $state(false);
 	let editExpiresAt = $state('');
+	let editStartsAt = $state('');
 	let editOpen = $state(false);
 	let saving = $state(false);
 	let saveError = $state('');
@@ -156,6 +158,7 @@
 		editRemark;
 		editForwardUTM;
 		editExpiresAt;
+		editStartsAt;
 		saved = false;
 		saveError = '';
 	});
@@ -204,6 +207,7 @@
 			editRemark = l.remark ?? '';
 			editForwardUTM = l.forward_utm;
 			editExpiresAt = utcToLocalInput(l.expires_at);
+			editStartsAt = utcToLocalInput(l.starts_at);
 		} catch (e) {
 			error = (e as Error).message;
 			loading = false;
@@ -395,8 +399,10 @@
 			// An empty input clears any existing expiry (explicit null); the API
 			// treats omitted as keep and null as clear.
 			const expiresAt = editExpiresAt ? (localInputToUTC(editExpiresAt) ?? null) : null;
-			link = await api.updateLink(code, editDestination, editRemark, editForwardUTM, expiresAt);
+			const startsAt = editStartsAt ? (localInputToUTC(editStartsAt) ?? null) : null;
+			link = await api.updateLink(code, editDestination, editRemark, editForwardUTM, expiresAt, startsAt);
 			editExpiresAt = utcToLocalInput(link.expires_at);
+			editStartsAt = utcToLocalInput(link.starts_at);
 			saved = true;
 		} catch (e) {
 			saveError = (e as Error).message;
@@ -412,6 +418,7 @@
 			editRemark = link?.remark ?? '';
 			editForwardUTM = link?.forward_utm ?? false;
 			editExpiresAt = utcToLocalInput(link?.expires_at);
+			editStartsAt = utcToLocalInput(link?.starts_at);
 			saved = false;
 			saveError = '';
 		}
@@ -465,6 +472,7 @@
 	}
 
 	const expired = $derived(isExpired(link?.expires_at));
+	const scheduled = $derived(isScheduled(link?.starts_at));
 
 	function exportTimeseries() {
 		const rows = fillDailySeries(timeseries, range.from, range.to);
@@ -540,12 +548,18 @@
 						{#if expired}
 							<Badge variant="secondary">Expired</Badge>
 						{/if}
-						{#if !link.disabled && !expired}
+						{#if scheduled}
+							<Badge variant="secondary">Scheduled</Badge>
+						{/if}
+						{#if !link.disabled && !expired && !scheduled}
 							<Badge>Active</Badge>
 						{/if}
 					</div>
 					<p class="mt-2 text-sm text-muted-foreground">
 						Created {friendlyDate(link.created_at)} · Updated {friendlyDate(link.updated_at)}
+						{#if link.starts_at}
+							· {scheduled ? 'Starts' : 'Started'} {friendlyDateTime(link.starts_at)}
+						{/if}
 						{#if link.expires_at}
 							· {expired ? 'Expired' : 'Expires'} {friendlyDateTime(link.expires_at)}
 						{/if}
@@ -666,6 +680,26 @@
 								Leave empty for no expiry. Expired Links return 404 and preserve their data.
 							</p>
 						</div>
+						<div class="space-y-2">
+							<Label for="starts-at">Starts at (optional, local time)</Label>
+							<div class="flex gap-2">
+								<Input
+									id="starts-at"
+									type="datetime-local"
+									bind:value={editStartsAt}
+									class="w-full"
+									disabled={!canManage}
+								/>
+								{#if editStartsAt && canManage}
+									<Button type="button" variant="outline" onclick={() => (editStartsAt = '')}>
+										Clear
+									</Button>
+								{/if}
+							</div>
+							<p class="text-xs text-muted-foreground">
+								Leave empty to go live now. Scheduled Links return 404 until their start time.
+							</p>
+						</div>
 					</div>
 					<div class="space-y-3">
 						<div class="flex items-start gap-2">
@@ -684,14 +718,22 @@
 						</div>
 						<div class="space-y-2">
 							<p class="text-sm font-medium">
-								{link.disabled ? 'Currently Disabled' : expired ? 'Currently Expired' : 'Currently Active'}
+								{link.disabled
+									? 'Currently Disabled'
+									: expired
+										? 'Currently Expired'
+										: scheduled
+											? 'Currently Scheduled'
+											: 'Currently Active'}
 							</p>
 							<p class="text-xs text-muted-foreground">
 								{link.disabled
 									? 'This Link returns 404 from the redirector. Enable it to restore redirects.'
 									: expired
 										? 'This Link has expired and returns 404. Extend or clear its expiry to restore redirects.'
-										: 'This Link redirects visitors to its Destination.'}
+										: scheduled
+											? 'This Link returns 404 until its start time, then goes live automatically.'
+											: 'This Link redirects visitors to its Destination.'}
 							</p>
 							{#if canManage}
 								{#if link.disabled}

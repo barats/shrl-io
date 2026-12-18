@@ -47,6 +47,7 @@ export interface CreateLinkInput {
 	remark?: string;
 	forward_utm?: boolean;
 	expires_at?: string;
+	starts_at?: string;
 }
 
 export const api = {
@@ -92,7 +93,9 @@ export const api = {
 		remark = '',
 		forwardUtm = false,
 		// undefined keeps the current expiry, null clears it, a timestamp sets it.
-		expiresAt: string | null | undefined = undefined
+		expiresAt: string | null | undefined = undefined,
+		// Same three-state semantics for the start timestamp.
+		startsAt: string | null | undefined = undefined
 	): Promise<Link> {
 		const body: Record<string, unknown> = {
 			destination,
@@ -100,6 +103,7 @@ export const api = {
 			forward_utm: forwardUtm
 		};
 		if (expiresAt !== undefined) body.expires_at = expiresAt;
+		if (startsAt !== undefined) body.starts_at = startsAt;
 		return req<Link>(
 			`links/${encodeURIComponent(code)}`,
 			{

@@ -6,6 +6,7 @@ export interface Link {
 	disabled: boolean;
 	forward_utm: boolean;
 	expires_at: string | null;
+	starts_at: string | null;
 	created_by: string;
 	team_id: string | null;
 	created_at: string;
