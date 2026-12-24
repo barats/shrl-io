@@ -1,7 +1,8 @@
 import { apiFetch, config } from '$lib/server/config';
 import { createSessionCookie } from '$lib/server/auth';
+import type { RequestHandler } from './$types';
 
-export async function POST({ request }) {
+export const POST: RequestHandler = async ({ request }) => {
 	const body = await request.json().catch(() => null);
 	const username = typeof body?.username === 'string' ? body.username.trim() : '';
 	const password = typeof body?.password === 'string' ? body.password : '';

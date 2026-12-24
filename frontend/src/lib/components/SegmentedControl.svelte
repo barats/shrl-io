@@ -12,6 +12,10 @@
 		label?: string;
 		class?: string;
 	} = $props();
+
+	const normalized = $derived(
+		items.map((item) => (typeof item === 'string' ? { id: item, label: item } : item))
+	);
 </script>
 
 <div
@@ -19,19 +23,17 @@
 	role="group"
 	aria-label={label}
 >
-	{#each items as item (typeof item === 'string' ? item : item.id)}
-		{@const id = typeof item === 'string' ? item : item.id}
-		{@const text = typeof item === 'string' ? item : item.label}
+	{#each normalized as item (item.id)}
 		<button
 			type="button"
-			aria-pressed={value === id}
+			aria-pressed={value === item.id}
 			class="h-7 shrink-0 rounded-md px-2.5 text-xs font-medium whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-ring/50 {value ===
-			id
+			item.id
 				? 'bg-card text-foreground shadow-xs'
 				: 'text-muted-foreground hover:text-foreground'}"
-			onclick={() => onchange?.(id)}
+			onclick={() => onchange?.(item.id)}
 		>
-			{text}
+			{item.label}
 		</button>
 	{/each}
 </div>
