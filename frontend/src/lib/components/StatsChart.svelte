@@ -31,7 +31,7 @@
 	let canvas = $state<HTMLCanvasElement | null>(null);
 	let chart: Chart | null = null;
 
-	// themeColor resolves a design-token CSS variable (e.g. --primary) and
+	// themeColor resolves a design-token CSS variable (e.g. --chart-1) and
 	// applies alpha, so the chart matches the app's light/dark palette.
 	function themeColor(name: string, alpha: number): string {
 		const raw = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
@@ -62,26 +62,38 @@
 						{
 							label: 'Visits',
 							data: [],
-							backgroundColor: themeColor('--primary', 0.85),
-							borderRadius: 3
+							backgroundColor: themeColor('--chart-1', 0.88),
+							borderRadius: 4,
+							maxBarThickness: 26,
+							barPercentage: 0.72,
+							categoryPercentage: 0.66
 						},
 						{
 							label: 'Visitors',
 							data: [],
-							backgroundColor: themeColor('--muted-foreground', 0.45),
-							borderRadius: 3
+							backgroundColor: themeColor('--muted-foreground', 0.28),
+							borderRadius: 4,
+							maxBarThickness: 26,
+							barPercentage: 0.72,
+							categoryPercentage: 0.66
 						},
 						{
 							label: 'Previous visits',
 							data: [],
-							backgroundColor: themeColor('--primary', 0.25),
-							borderRadius: 3
+							backgroundColor: themeColor('--chart-1', 0.22),
+							borderRadius: 4,
+							maxBarThickness: 26,
+							barPercentage: 0.72,
+							categoryPercentage: 0.66
 						},
 						{
 							label: 'Compared visits',
 							data: [],
-							backgroundColor: themeColor('--chart-2', 0.45),
-							borderRadius: 3
+							backgroundColor: themeColor('--chart-3', 0.55),
+							borderRadius: 4,
+							maxBarThickness: 26,
+							barPercentage: 0.72,
+							categoryPercentage: 0.66
 						}
 					]
 				},
@@ -89,11 +101,20 @@
 					responsive: true,
 					maintainAspectRatio: false,
 					// Render chart text in the app font, not Chart.js's default.
-					font: { family: getComputedStyle(document.documentElement).fontFamily },
+					font: { family: getComputedStyle(document.documentElement).fontFamily, size: 11 },
 					interaction: { mode: 'index', intersect: false },
 					plugins: {
 						legend: { display: false },
 						tooltip: {
+							backgroundColor: themeColor('--popover', 0.98),
+							titleColor: themeColor('--foreground', 1),
+							bodyColor: themeColor('--muted-foreground', 1),
+							borderColor: themeColor('--border', 1),
+							borderWidth: 1,
+							padding: 10,
+							cornerRadius: 10,
+							boxWidth: 8,
+							boxHeight: 8,
 							callbacks: {
 								title(items) {
 									const idx = items[0]?.dataIndex ?? 0;
@@ -105,18 +126,22 @@
 					scales: {
 						x: {
 							grid: { display: false },
+							border: { display: false },
 							ticks: {
-								color: themeColor('--muted-foreground', 0.8),
+								color: themeColor('--muted-foreground', 0.85),
 								maxTicksLimit: 12,
-								maxRotation: 0
+								maxRotation: 0,
+								padding: 4
 							}
 						},
 						y: {
 							beginAtZero: true,
-							grid: { color: themeColor('--border', 0.5) },
+							grid: { color: themeColor('--border', 0.5), drawTicks: false },
+							border: { display: false },
 							ticks: {
-								color: themeColor('--muted-foreground', 0.8),
-								precision: 0
+								color: themeColor('--muted-foreground', 0.85),
+								precision: 0,
+								padding: 6
 							}
 						}
 					}
@@ -150,12 +175,12 @@
 	$effect(() => {
 		themeState.effectiveDark;
 		if (!chart) return;
-		chart.data.datasets[0].backgroundColor = themeColor('--primary', 0.85);
-		chart.data.datasets[1].backgroundColor = themeColor('--muted-foreground', 0.45);
-		chart.data.datasets[2].backgroundColor = themeColor('--primary', 0.25);
-		chart.data.datasets[3].backgroundColor = themeColor('--chart-2', 0.45);
-		const tickColor = themeColor('--muted-foreground', 0.8);
-		const gridColor = themeColor('--border', 0.5);
+		chart.data.datasets[0].backgroundColor = themeColor('--chart-1', 0.88);
+		chart.data.datasets[1].backgroundColor = themeColor('--muted-foreground', 0.28);
+		chart.data.datasets[2].backgroundColor = themeColor('--chart-1', 0.22);
+		chart.data.datasets[3].backgroundColor = themeColor('--chart-3', 0.55);
+		const tickColor = themeColor('--muted-foreground', 0.85);
+		const gridColor = themeColor('--border', 0.6);
 		if (chart.options.scales?.x?.ticks) chart.options.scales.x.ticks.color = tickColor;
 		if (chart.options.scales?.y?.ticks) chart.options.scales.y.ticks.color = tickColor;
 		if (chart.options.scales?.y?.grid) chart.options.scales.y.grid.color = gridColor;
@@ -167,24 +192,24 @@
 	<VisitsEmptyState compact />
 {:else}
 	<div class="space-y-3">
-		<div class="flex items-center gap-4 text-xs text-muted-foreground">
+		<div class="flex flex-wrap items-center gap-4 text-xs text-muted-foreground">
 			<span class="inline-flex items-center gap-1.5">
-				<span class="size-2.5 rounded-sm bg-primary opacity-85"></span>
+				<span class="size-2 rounded-full bg-chart-1"></span>
 				Visits
 			</span>
 			<span class="inline-flex items-center gap-1.5">
-				<span class="size-2.5 rounded-sm bg-muted-foreground/45"></span>
+				<span class="size-2 rounded-full bg-muted-foreground/30"></span>
 				Visitors
 			</span>
 			{#if comparison}
 				<span class="inline-flex items-center gap-1.5">
-					<span class="size-2.5 rounded-sm bg-primary/25"></span>
+					<span class="size-2 rounded-full bg-chart-1/25"></span>
 					Previous visits
 				</span>
 			{/if}
 			{#if compare}
 				<span class="inline-flex items-center gap-1.5">
-					<span class="size-2.5 rounded-sm" style="background: {themeColor('--chart-2', 0.45)}"></span>
+					<span class="size-2 rounded-full" style="background: {themeColor('--chart-3', 0.55)}"></span>
 					{compare.code}
 				</span>
 			{/if}

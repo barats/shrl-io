@@ -73,10 +73,10 @@ the api service logs. For HTTPS, pinning releases, and upgrade notes, see
 
 <p align="center">
   <a href="https://github.com/barats/shrl-io/raw/main/docs/screenshots/dashboard.png">
-    <img src="docs/screenshots/dashboard.png" alt="Dashboard with a 14-day traffic chart, top links, sources, environment, location, and a world map of visitor countries" width="46%">
+    <img src="docs/screenshots/dashboard.png" alt="shrl.io dashboard showing visit and visitor metrics, a 14-day traffic chart, and top links" width="46%" align="top">
   </a>
   <a href="https://github.com/barats/shrl-io/raw/main/docs/screenshots/link-detail.png">
-    <img src="docs/screenshots/link-detail.png" alt="Link detail with lifetime analytics, per-day chart, breakdowns, campaigns, and QR code" width="46%">
+    <img src="docs/screenshots/link-detail.png" alt="Link detail page with a QR code, lifetime and 7-day analytics metrics, a visits chart, and top traffic sources" width="46%" align="top">
   </a>
 </p>
 

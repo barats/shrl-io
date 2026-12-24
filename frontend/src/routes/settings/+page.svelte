@@ -3,18 +3,13 @@
 	import { api } from '$lib/api';
 	import type { User } from '$lib/types';
 	import ConfirmDialog, { type ConfirmRequest } from '$lib/components/ConfirmDialog.svelte';
+	import PageHeader from '$lib/components/PageHeader.svelte';
+	import Panel from '$lib/components/Panel.svelte';
 	import SectionNav from '$lib/components/SectionNav.svelte';
 	import { relativeDate } from '$lib/utils';
 	import { Alert, AlertDescription, AlertTitle } from '$lib/components/ui/alert';
 	import { Badge } from '$lib/components/ui/badge';
 	import { Button } from '$lib/components/ui/button';
-	import {
-		Card,
-		CardContent,
-		CardDescription,
-		CardHeader,
-		CardTitle
-	} from '$lib/components/ui/card';
 	import { Checkbox } from '$lib/components/ui/checkbox';
 	import { Input } from '$lib/components/ui/input';
 	import { Label } from '$lib/components/ui/label';
@@ -249,226 +244,215 @@
 	<title>Settings - shrl.io</title>
 </svelte:head>
 
-<h1 class="text-2xl font-semibold tracking-tight">Settings</h1>
-<p class="mt-1 text-sm text-muted-foreground">
-	Instance administration: Code length, Base URLs, and users. Teams live on the
-	Teams page.
-</p>
+<PageHeader
+	title="Settings"
+	description="Instance administration: Code length, Base URLs, and users. Teams live on the Teams page."
+/>
 
-<div class="mt-6 grid gap-8 md:grid-cols-[200px_minmax(0,1fr)]">
+<div class="grid gap-6 md:grid-cols-[200px_minmax(0,1fr)]">
 	<SectionNav {sections} label="Settings sections" />
 
-	<div class="min-w-0 max-w-3xl space-y-6">
-		<section id="code-generation" class="scroll-mt-8">
-			<Card>
-				<CardHeader>
-					<CardTitle>Code generation</CardTitle>
-					<CardDescription>
-						The exact length of every auto-generated Code (e.g. 6 → <code>abc123</code>).
-						Applies to newly created Links; existing Links keep serving.
-					</CardDescription>
-				</CardHeader>
-				<CardContent>
-					{#if cError}
-						<Alert variant="destructive" class="mb-4">
-							<TriangleAlert class="size-4" />
-							<AlertTitle>Could not load settings</AlertTitle>
-							<AlertDescription>{cError}</AlertDescription>
-						</Alert>
-					{/if}
-					{#if codeLengthError}
-						<Alert variant="destructive" class="mb-4">
-							<TriangleAlert class="size-4" />
-							<AlertDescription>{codeLengthError}</AlertDescription>
-						</Alert>
-					{/if}
-					{#if codeLengthSaved}
-						<Alert class="mb-4">
-							<KeyRound class="size-4" />
-							<AlertDescription>Code length saved. New Links will use it.</AlertDescription>
-						</Alert>
-					{/if}
-					<form onsubmit={saveCodeLength} class="flex flex-wrap items-end gap-4">
-						<div class="space-y-2">
-							<Label for="code-length">Code length</Label>
-							<Input
-								id="code-length"
-								type="number"
-								min={4}
-								max={12}
-								step={1}
-								bind:value={codeLength}
-								class="w-28"
-								disabled={cLoading}
-								required
-								aria-describedby="code-length-help"
-							/>
-							<p id="code-length-help" class="text-xs text-muted-foreground">
-								Between 4 and 12 characters.
-							</p>
-						</div>
-						<Button type="submit" disabled={savingCodeLength || cLoading}>
-							{savingCodeLength ? 'Saving…' : 'Save'}
-						</Button>
-					</form>
-				</CardContent>
-			</Card>
+	<div class="min-w-0 max-w-3xl space-y-5">
+		<section id="code-generation" class="scroll-mt-24">
+			<Panel
+				title="Code generation"
+				description="Exact length of every auto-generated Code (e.g. 6 → abc123). Applies to new Links; existing Links keep serving."
+			>
+				{#if cError}
+					<Alert variant="destructive" class="mb-3">
+						<TriangleAlert class="size-4" />
+						<AlertTitle>Could not load settings</AlertTitle>
+						<AlertDescription>{cError}</AlertDescription>
+					</Alert>
+				{/if}
+				{#if codeLengthError}
+					<Alert variant="destructive" class="mb-2">
+						<TriangleAlert class="size-4" />
+						<AlertDescription>{codeLengthError}</AlertDescription>
+					</Alert>
+				{/if}
+				{#if codeLengthSaved}
+					<Alert class="mb-3">
+						<KeyRound class="size-4" />
+						<AlertDescription>Code length saved. New Links will use it.</AlertDescription>
+					</Alert>
+				{/if}
+				<form onsubmit={saveCodeLength} class="flex flex-wrap items-end gap-4">
+					<div class="space-y-1.5">
+						<Label for="code-length">Code length</Label>
+						<Input
+							id="code-length"
+							type="number"
+							min={4}
+							max={12}
+							step={1}
+							bind:value={codeLength}
+							class="w-24"
+							disabled={cLoading}
+							required
+							aria-describedby="code-length-help"
+						/>
+					</div>
+					<Button type="submit" disabled={savingCodeLength || cLoading}>
+						{savingCodeLength ? 'Saving…' : 'Save'}
+					</Button>
+					<p id="code-length-help" class="pb-2 text-xs text-muted-foreground">
+						Between 4 and 12 characters.
+					</p>
+				</form>
+			</Panel>
 		</section>
 
-		<section id="base-urls" class="scroll-mt-8">
-			<Card>
-				<CardHeader>
-					<CardTitle>Base URLs</CardTitle>
-					<CardDescription>
-						The public URL prefix under which Links are served (scheme, host, optional
-						port and path). Users select from the Registry when creating a Link.
-						Removing one only unregisters it. Existing Links keep serving.
-					</CardDescription>
-				</CardHeader>
-				<CardContent>
-					{#if baseURLError}
-						<Alert variant="destructive" class="mb-4">
+		<section id="base-urls" class="scroll-mt-24">
+			<Panel
+				title="Base URLs"
+				description="Public URL prefixes under which Links are served. Users select from the Registry when creating a Link; removing one only unregisters it."
+				bodyClass="p-0"
+			>
+				{#if baseURLError}
+					<div class="px-5 pt-4">
+						<Alert variant="destructive">
 							<TriangleAlert class="size-4" />
 							<AlertDescription>{baseURLError}</AlertDescription>
 						</Alert>
-					{/if}
-					{#if hLoading}
-						<div class="space-y-3">
-							{#each [0, 1, 2] as i (i)}
-								<Skeleton class="h-10 w-full" />
-							{/each}
+					</div>
+				{/if}
+				{#if hLoading}
+					<div class="space-y-3 p-5">
+						{#each [0, 1, 2] as i (i)}
+							<Skeleton class="h-9 w-full" />
+						{/each}
+					</div>
+				{:else if baseURLs.length === 0}
+					<div class="flex items-center gap-3.5 px-5 py-5">
+						<div
+							class="flex size-10 shrink-0 items-center justify-center rounded-lg bg-link/10 text-link"
+						>
+							<Globe class="size-5" />
 						</div>
-					{:else if baseURLs.length === 0}
-						<div class="flex items-center gap-3 py-2">
-							<div
-								class="flex size-9 shrink-0 items-center justify-center rounded-md border bg-muted/50 text-muted-foreground"
-							>
-								<Globe class="size-4" />
-							</div>
-							<div>
-								<p class="text-sm font-medium">No Base URLs registered</p>
-								<p class="text-sm text-muted-foreground">
-									Register one below so Users can create Links.
-								</p>
-							</div>
+						<div>
+							<p class="text-sm font-semibold">No Base URLs registered</p>
+							<p class="mt-0.5 text-[13px] text-muted-foreground">
+								Register one below so Users can create Links.
+							</p>
 						</div>
-					{:else}
-						<ul class="divide-y">
-							{#each baseURLs as url (url)}
-								<li class="flex items-center justify-between gap-2 py-2.5">
-									<code class="text-sm font-medium">{url}</code>
-									<Button
-										variant="ghost"
-										size="sm"
-										title="Remove base URL"
-										aria-label="Remove base URL"
-										disabled={confirmRequest !== null}
-										onclick={() => removeBaseURL(url)}
-									>
-										<Trash2 class="size-4" />
-									</Button>
-								</li>
-							{/each}
-						</ul>
-					{/if}
-					<form
-						onsubmit={(e) => {
-							e.preventDefault();
-							addBaseURL();
-						}}
-						class="mt-4 flex gap-2"
-					>
-						<Input
-							placeholder="https://example.com"
-							bind:value={newBaseURL}
-							class="flex-1"
-							name="new-base-url"
-							aria-label="New base URL"
-							required
-						/>
-						<Button type="submit" disabled={addingBaseURL}>
-							<Plus class="size-4" /> Register
-						</Button>
-					</form>
-				</CardContent>
-			</Card>
+					</div>
+				{:else}
+					<ul class="divide-y divide-border/70">
+						{#each baseURLs as url (url)}
+							<li class="flex items-center justify-between gap-2 px-5 py-3">
+								<code class="min-w-0 font-mono text-[13px] font-medium break-all">{url}</code>
+								<Button
+									variant="ghost"
+									size="icon-sm"
+									title="Remove base URL"
+									aria-label="Remove base URL"
+									disabled={confirmRequest !== null}
+									onclick={() => removeBaseURL(url)}
+								>
+									<Trash2 class="size-4" />
+								</Button>
+							</li>
+						{/each}
+					</ul>
+				{/if}
+				<form
+					onsubmit={(e) => {
+						e.preventDefault();
+						addBaseURL();
+					}}
+					class="flex gap-2 border-t border-border/70 px-5 py-3"
+				>
+					<Input
+						placeholder="https://example.com"
+						bind:value={newBaseURL}
+						class="flex-1"
+						name="new-base-url"
+						aria-label="New base URL"
+						required
+					/>
+					<Button type="submit" disabled={addingBaseURL}>
+						<Plus class="size-4" /> Register
+					</Button>
+				</form>
+			</Panel>
 		</section>
 
-		<section id="users" class="scroll-mt-8">
-			<Card>
-				<CardHeader>
-					<CardTitle>Users</CardTitle>
-					<CardDescription>
-						Users sign in and manage their own Links. Deleting a user removes their Personal
-						Links and memberships; Team Links they created stay with the Team.
-					</CardDescription>
-				</CardHeader>
-				<CardContent>
-					{#if userActionError}
-						<Alert variant="destructive" class="mb-4">
+		<section id="users" class="scroll-mt-24">
+			<Panel
+				title="Users"
+				description="Users sign in and manage their own Links. Deleting a user removes their Personal Links and memberships; Team Links they created stay with the Team."
+				bodyClass="p-0"
+			>
+				{#if userActionError}
+					<div class="px-5 pt-4">
+						<Alert variant="destructive">
 							<TriangleAlert class="size-4" />
 							<AlertDescription>{userActionError}</AlertDescription>
 						</Alert>
-					{/if}
-					{#if resetResult}
-						<div class="mb-4 rounded-lg border bg-muted/50 p-4">
-							<div class="flex items-start justify-between gap-3">
-								<div class="flex items-start gap-3">
-									<div
-										class="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary"
-									>
-										<KeyRound class="size-4" />
-									</div>
-									<div>
-										<p class="text-sm font-medium">Password reset for {resetFor}</p>
-										<p class="mt-0.5 text-sm text-muted-foreground">
-											This temporary password is shown once. Share it with the user; they
-											are asked to change it on next sign-in.
-										</p>
-									</div>
-								</div>
-								<Button
-									type="button"
-									variant="outline"
-									size="sm"
-									onclick={() => copySecret(resetResult)}
+					</div>
+				{/if}
+				{#if resetResult}
+					<div class="m-5 rounded-xl border bg-muted/30 p-4">
+						<div class="flex items-start justify-between gap-3">
+							<div class="flex items-start gap-3">
+								<div
+									class="mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-lg bg-link/10 text-link"
 								>
-									<Copy class="size-4" /> {secretCopied === resetResult ? 'Copied!' : 'Copy'}
-								</Button>
+									<KeyRound class="size-4" />
+								</div>
+								<div>
+									<p class="text-sm font-semibold">Password reset for {resetFor}</p>
+									<p class="mt-0.5 text-xs text-muted-foreground">
+										Shown once. Share it with the user; they are asked to change it on next sign-in.
+									</p>
+								</div>
 							</div>
-							<p
-								class="mt-3 break-all rounded-md border bg-background px-3 py-2 font-mono text-sm font-semibold"
+							<Button
+								type="button"
+								variant="outline"
+								size="sm"
+								onclick={() => copySecret(resetResult)}
 							>
-								{resetResult}
-							</p>
+								<Copy class="size-4" /> {secretCopied === resetResult ? 'Copied!' : 'Copy'}
+							</Button>
 						</div>
-					{/if}
-					{#if uError}
-						<Alert variant="destructive" class="mb-4">
+						<p
+							class="mt-3 rounded-lg border bg-card px-3 py-2 font-mono text-[13px] font-semibold break-all"
+						>
+							{resetResult}
+						</p>
+					</div>
+				{/if}
+				{#if uError}
+					<div class="px-5 pt-4">
+						<Alert variant="destructive">
 							<TriangleAlert class="size-4" />
 							<AlertTitle>Could not load users</AlertTitle>
 							<AlertDescription>{uError}</AlertDescription>
 						</Alert>
-					{:else if uLoading}
-						<div class="space-y-3">
-							{#each [0, 1, 2] as i (i)}
-								<Skeleton class="h-10 w-full" />
-							{/each}
-						</div>
-					{:else}
-						<Table>
+					</div>
+				{:else if uLoading}
+					<div class="space-y-3 p-5">
+						{#each [0, 1, 2] as i (i)}
+							<Skeleton class="h-9 w-full" />
+						{/each}
+					</div>
+				{:else}
+					<div class="overflow-x-auto">
+						<Table class="sm:min-w-[520px]">
 							<TableHeader>
 								<TableRow>
-									<TableHead>Username</TableHead>
-									<TableHead class="w-24">Role</TableHead>
-									<TableHead class="w-36">Created</TableHead>
-									<TableHead class="w-16"></TableHead>
+									<TableHead class="pl-3 sm:pl-5">Username</TableHead>
+									<TableHead class="w-24 sm:w-28">Role</TableHead>
+									<TableHead class="hidden w-36 sm:table-cell">Created</TableHead>
+									<TableHead class="w-20 pr-3 sm:w-24 sm:pr-5"><span class="sr-only">Actions</span></TableHead>
 								</TableRow>
 							</TableHeader>
 							<TableBody>
 								{#each users as user (user.id)}
 									<TableRow>
-										<TableCell class="font-medium">{user.username}</TableCell>
+										<TableCell class="pl-3 py-3 font-medium sm:pl-5">{user.username}</TableCell>
 										<TableCell>
 											{#if user.is_admin}
 												<Badge>Admin</Badge>
@@ -476,21 +460,19 @@
 												<Badge variant="secondary">User</Badge>
 											{/if}
 										</TableCell>
-										<TableCell class="text-muted-foreground">
+										<TableCell class="num hidden text-xs text-muted-foreground sm:table-cell">
 											<span title={user.created_at.slice(0, 10)}>
 												{relativeDate(user.created_at)}
 											</span>
 										</TableCell>
-										<TableCell>
-											<span class="flex items-center justify-end gap-1">
+										<TableCell class="pr-3 py-3 sm:pr-5">
+											<span class="flex items-center justify-end gap-1.5">
 												<Button
 													variant="ghost"
 													size="icon-sm"
-													title={
-														user.id === me?.id
-															? 'You cannot reset your own password here. Use the Profile page.'
-															: 'Reset password'
-													}
+													title={user.id === me?.id
+														? 'You cannot reset your own password here. Use the Profile page.'
+														: 'Reset password'}
 													aria-label="Reset password"
 													disabled={user.id === me?.id || confirmRequest !== null}
 													onclick={() => resetPassword(user)}
@@ -515,92 +497,83 @@
 								{/each}
 							</TableBody>
 						</Table>
-					{/if}
-				</CardContent>
-			</Card>
+					</div>
+				{/if}
+			</Panel>
 		</section>
 
-		<section id="create-user" class="scroll-mt-8">
-			<Card>
-				<CardHeader>
-					<CardTitle>Create user</CardTitle>
-					<CardDescription>
-						Leave the password blank to generate one, shown only once.
-					</CardDescription>
-				</CardHeader>
-				<CardContent>
-					{#if userCreateError}
-						<Alert variant="destructive" class="mb-4">
-							<TriangleAlert class="size-4" />
-							<AlertTitle>Could not create user</AlertTitle>
-							<AlertDescription>{userCreateError}</AlertDescription>
-						</Alert>
-					{/if}
-					{#if generatedPassword}
-						<div class="mb-4 rounded-lg border bg-muted/50 p-4">
-							<div class="flex items-start justify-between gap-3">
-								<div class="flex items-start gap-3">
-									<div
-										class="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary"
-									>
-										<KeyRound class="size-4" />
-									</div>
-									<div>
-										<p class="text-sm font-medium">User created</p>
-										<p class="mt-0.5 text-sm text-muted-foreground">
-											This password is shown once. Share it with the user.
-										</p>
-									</div>
-								</div>
-								<Button
-									type="button"
-									variant="outline"
-									size="sm"
-									onclick={() => copySecret(generatedPassword)}
+		<section id="create-user" class="scroll-mt-24">
+			<Panel title="Create user" description="Leave the password blank to generate one, shown only once.">
+				{#if userCreateError}
+					<Alert variant="destructive" class="mb-2">
+						<TriangleAlert class="size-4" />
+						<AlertTitle>Could not create user</AlertTitle>
+						<AlertDescription>{userCreateError}</AlertDescription>
+					</Alert>
+				{/if}
+				{#if generatedPassword}
+					<div class="mb-4 rounded-xl border bg-muted/30 p-4">
+						<div class="flex items-start justify-between gap-3">
+							<div class="flex items-start gap-3">
+								<div
+									class="mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-lg bg-link/10 text-link"
 								>
-									<Copy class="size-4" />
-									{secretCopied === generatedPassword ? 'Copied!' : 'Copy'}
-								</Button>
+									<KeyRound class="size-4" />
+								</div>
+								<div>
+									<p class="text-sm font-semibold">User created</p>
+									<p class="mt-0.5 text-xs text-muted-foreground">
+										This password is shown once. Share it with the user.
+									</p>
+								</div>
 							</div>
-							<p
-								class="mt-3 break-all rounded-md border bg-background px-3 py-2 font-mono text-sm font-semibold"
+							<Button
+								type="button"
+								variant="outline"
+								size="sm"
+								onclick={() => copySecret(generatedPassword)}
 							>
-								{generatedPassword}
-							</p>
+								<Copy class="size-4" />
+								{secretCopied === generatedPassword ? 'Copied!' : 'Copy'}
+							</Button>
 						</div>
-					{/if}
-					<form
-						onsubmit={(e) => {
-							e.preventDefault();
-							createUser();
-						}}
-						class="flex flex-wrap items-end gap-4"
-					>
-						<div class="space-y-2">
-							<Label for="new-user-username">Username</Label>
-							<Input id="new-user-username" bind:value={newUsername} placeholder="jane" required />
-						</div>
-						<div class="space-y-2">
-							<Label for="new-user-password">Password (optional)</Label>
-							<Input
-								id="new-user-password"
-								type="password"
-								bind:value={newPassword}
-								placeholder="blank = generate one"
-							/>
-						</div>
-						<label class="flex h-8 items-center gap-2 text-sm">
-							<Checkbox bind:checked={newIsAdmin} />
-							Admin
-						</label>
-						<Button type="submit" disabled={creatingUser}>
-							<UserPlus class="size-4" /> Create user
-						</Button>
-					</form>
-				</CardContent>
-			</Card>
+						<p
+							class="mt-3 rounded-lg border bg-card px-3 py-2 font-mono text-[13px] font-semibold break-all"
+						>
+							{generatedPassword}
+						</p>
+					</div>
+				{/if}
+				<form
+					onsubmit={(e) => {
+						e.preventDefault();
+						createUser();
+					}}
+					class="flex flex-wrap items-end gap-3"
+				>
+					<div class="space-y-1.5">
+						<Label for="new-user-username">Username</Label>
+						<Input id="new-user-username" bind:value={newUsername} placeholder="jane" required />
+					</div>
+					<div class="space-y-1.5">
+						<Label for="new-user-password">Password (optional)</Label>
+						<Input
+							id="new-user-password"
+							type="password"
+							bind:value={newPassword}
+							placeholder="blank = generate one"
+						/>
+					</div>
+					<label class="flex h-9 items-center gap-2 text-[13px]">
+						<Checkbox bind:checked={newIsAdmin} />
+						Admin
+					</label>
+					<Button type="submit" disabled={creatingUser}>
+						<UserPlus class="size-4" /> Create user
+					</Button>
+				</form>
+			</Panel>
 		</section>
-
 	</div>
 </div>
 

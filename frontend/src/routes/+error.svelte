@@ -8,9 +8,9 @@
 	<title>{page.status === 404 ? 'Page not found - shrl.io' : 'Something went wrong - shrl.io'}</title>
 </svelte:head>
 
-<div class="flex min-h-[60vh] items-center justify-center">
+<div class="flex min-h-dvh items-center justify-center bg-background px-4">
 	<div class="w-full max-w-sm text-center">
-		<p class="text-sm font-semibold tracking-wide text-muted-foreground uppercase">
+		<p class="num font-mono text-sm font-medium text-muted-foreground">
 			{page.status}
 		</p>
 		{#if page.status === 404}
