@@ -1,5 +1,6 @@
 {
 	"extends": "$app/tsconfig",
+	"contentMappers": [{ "package": "@sveltejs/ts-content-mapper" }],
 	"include": ["src", "test", "*"],
 	"exclude": ["src/service-worker"]
 	// Path aliases are handled by https://svelte.dev/docs/kit/configuration#alias

@@ -1,8 +1,9 @@
 import { redirect } from '@sveltejs/kit';
 import { readSession } from '$lib/server/auth';
 import { apiFetch } from '$lib/server/config';
+import type { LayoutServerLoad } from './$types';
 
-export async function load({ request, url }) {
+export const load: LayoutServerLoad = async ({ request, url }) => {
 	const session = readSession(request.headers.get('cookie'));
 	// A user on a temporary password from an admin reset may only change their
 	// password until it is replaced (ADR 0012). The session flag can go stale

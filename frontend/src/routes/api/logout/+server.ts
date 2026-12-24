@@ -1,7 +1,8 @@
 import { apiFetch } from '$lib/server/config';
 import { clearSessionCookie, readSession } from '$lib/server/auth';
+import type { RequestHandler } from './$types';
 
-export async function POST({ request }) {
+export const POST: RequestHandler = async ({ request }) => {
 	const session = readSession(request.headers.get('cookie'));
 	if (session) {
 		await apiFetch('logout', {

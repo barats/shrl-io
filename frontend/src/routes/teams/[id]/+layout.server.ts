@@ -1,8 +1,9 @@
 import { error, redirect } from '@sveltejs/kit';
 import { readSession } from '$lib/server/auth';
 import { apiFetch } from '$lib/server/config';
+import type { LayoutServerLoad } from './$types';
 
-export async function load({ params, request }) {
+export const load: LayoutServerLoad = async ({ params, request }) => {
 	const session = readSession(request.headers.get('cookie'));
 	if (!session) {
 		throw redirect(303, '/login');
