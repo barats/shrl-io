@@ -215,19 +215,19 @@
 			<div>
 				<button
 					type="button"
-					class="flex w-full items-center justify-between rounded-md px-3 py-2 text-left text-sm font-medium transition-colors {selected === sec.id
-						? 'bg-muted text-foreground'
-						: 'text-muted-foreground hover:bg-muted/60 hover:text-foreground'}"
+					class="flex h-8 w-full items-center justify-between rounded-lg px-2.5 text-left text-[13px] font-medium transition-colors {selected === sec.id
+						? 'bg-link/10 text-link'
+						: 'text-muted-foreground hover:bg-muted hover:text-foreground'}"
 					onclick={() => handleSectionClick(sec.id)}
 				>
 					{sec.label}
 				</button>
 				{#if sec.children?.length}
-					<div class="ml-3 mt-1 flex flex-col gap-0.5 border-l pl-2">
+					<div class="ml-3 mt-0.5 flex flex-col gap-0.5 border-l border-border/80 pl-2.5">
 						{#each sec.children as child (child.id)}
 							<button
 								type="button"
-								class="rounded-md px-2 py-1 text-left text-xs transition-colors {selectedChild === child.id && selected === sec.id
+								class="h-7 rounded-md px-2.5 text-left text-xs transition-colors {selectedChild === child.id && selected === sec.id
 									? 'bg-muted font-medium text-foreground'
 									: 'text-muted-foreground hover:bg-muted/60 hover:text-foreground'}"
 								onclick={() => handleChildClick(sec.id, child.id)}
@@ -241,7 +241,7 @@
 		{/each}
 	{/snippet}
 	<div
-		class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+		class="fixed inset-0 z-50 flex justify-end bg-black/40 backdrop-blur-sm"
 		role="presentation"
 		onclick={(e) => {
 			if (e.target === e.currentTarget) onclose();
@@ -250,10 +250,10 @@
 			if (e.key === 'Escape') onclose();
 		}}
 	>
-		<!-- The modal is full-height (constant regardless of data) but centered,
-		     so it reads as a page inside a modal frame. -->
+		<!-- Full-height right-hand sheet: navigation on the left, the dense
+		     breakdown table in the main pane. -->
 		<div
-			class="relative flex h-[calc(100vh-2rem)] w-full max-w-5xl flex-col overflow-hidden rounded-lg bg-background shadow-xl ring-1 ring-border"
+			class="relative flex h-dvh w-full max-w-2xl flex-col overflow-hidden border-l bg-card shadow-2xl"
 			role="dialog"
 			aria-modal="true"
 			aria-label="Breakdown details"
@@ -261,7 +261,7 @@
 			bind:this={dialogEl}
 		>
 		<!-- Fixed header: title, mobile menu, close. -->
-		<header class="flex shrink-0 items-center gap-2 border-b px-3 py-3 md:px-5">
+		<header class="flex h-14 shrink-0 items-center gap-2 border-b px-3 md:px-5">
 			<Button
 				variant="ghost"
 				size="icon-sm"
@@ -271,24 +271,19 @@
 			>
 				<Menu class="size-4" />
 			</Button>
-			<h2 class="min-w-0 flex-1 truncate text-lg font-semibold tracking-tight">
-				{current?.label}{#if currentChild}&nbsp;-&nbsp;{currentChild.label}{/if}
+			<h2 class="min-w-0 flex-1 truncate text-[15px] font-semibold tracking-tight">
+				{current?.label}{#if currentChild} / {currentChild.label}{/if}
 			</h2>
 			<Button
 				variant="outline"
 				size="sm"
-				class="gap-2"
+				class="gap-1.5"
 				disabled={loading || !!error || items.length === 0}
 				onclick={exportCsv}
 			>
-				<Download class="size-4" /> Export CSV
+				<Download class="size-3.5" /> Export CSV
 			</Button>
-			<Button
-				variant="ghost"
-				size="icon-sm"
-				aria-label="Close"
-				onclick={onclose}
-			>
+			<Button variant="ghost" size="icon-sm" aria-label="Close" onclick={onclose}>
 				<X class="size-4" />
 			</Button>
 		</header>
@@ -298,9 +293,9 @@
 			{#each config.sections as sec (sec.id)}
 				<button
 					type="button"
-					class="whitespace-nowrap rounded-full px-3 py-1 text-xs font-medium transition-colors {selected === sec.id
-						? 'bg-primary text-primary-foreground'
-						: 'bg-muted text-muted-foreground hover:bg-muted/70'}"
+					class="h-7 shrink-0 rounded-lg px-2.5 text-xs font-medium whitespace-nowrap transition-colors {selected === sec.id
+						? 'bg-link/10 text-link'
+						: 'bg-muted text-muted-foreground hover:text-foreground'}"
 					onclick={() => handleSectionClick(sec.id)}
 				>
 					{sec.label}
@@ -311,79 +306,99 @@
 		<!-- Body: fixed left nav + scrolling main area. -->
 		<div class="flex min-h-0 flex-1">
 			<nav
-				class="hidden w-60 shrink-0 overflow-y-auto border-r p-3 md:block"
+				class="hidden w-48 shrink-0 overflow-y-auto border-r p-3 md:block"
 				aria-label="Breakdown sections"
 			>
 				{@render navItems()}
 			</nav>
 			<div class="flex min-w-0 flex-1 flex-col">
-				<div class="min-h-0 flex-1 overflow-y-auto p-4 md:p-5">
+				<div class="min-h-0 flex-1 overflow-y-auto p-4 md:p-6">
 					{#if loading}
-						<Skeleton class="h-40 w-full" />
+						<Skeleton class="h-48 w-full" />
 					{:else if error}
-						<p class="py-4 text-center text-sm text-destructive">{error}</p>
+						<p class="py-4 text-center text-[13px] text-destructive">{error}</p>
 					{:else if items.length === 0}
 						<VisitsEmptyState compact />
 					{:else}
-						<div class="rounded-md border">
-							<div
-								class="grid items-center gap-3 border-b px-4 py-2 text-xs font-medium uppercase tracking-wide text-muted-foreground {showVisitors
-									? 'grid-cols-[minmax(0,1fr)_auto_auto]'
-									: 'grid-cols-[minmax(0,1fr)_auto]'}"
-							>
-								<span>Label</span>
-								<span class="min-w-14 text-right">Visits</span>
-								{#if showVisitors}
-									<span class="min-w-14 text-right">Visitors</span>
-								{/if}
-							</div>
-							{#each pageItems as item (item.value)}
-								<div
-									class="relative grid items-center gap-3 border-b px-4 py-2 last:border-b-0 {showVisitors
-										? 'grid-cols-[minmax(0,1fr)_auto_auto]'
-										: 'grid-cols-[minmax(0,1fr)_auto]'}"
-								>
-									<div
-										class="absolute inset-y-0 left-0 bg-primary/10"
-										style="width: {pct(item)}%"
-									></div>
-									<span class="relative truncate text-sm font-medium">
-										{#if hrefs[item.value]}
-											<a
-												href={hrefs[item.value]}
-												class="text-link hover:underline {item.label ? 'font-mono text-[13px]' : ''}"
-												title={item.label ? item.value : undefined}
+						<div class="overflow-hidden rounded-xl border">
+							<table class="w-full table-fixed text-[13px]">
+								<thead>
+									<tr class="border-b border-border/70 bg-muted/40">
+										<th
+											class="px-4 py-2 text-left text-xs font-medium text-muted-foreground"
+										>
+											Label
+										</th>
+										<th
+											class="w-20 px-4 py-2 text-right text-xs font-medium text-muted-foreground"
+										>
+											Visits
+										</th>
+										{#if showVisitors}
+											<th
+												class="w-20 px-4 py-2 text-right text-xs font-medium text-muted-foreground"
 											>
-												{item.label ?? display(item.value)}
-											</a>
-										{:else}
-											{item.label ?? display(item.value)}
+												Visitors
+											</th>
 										{/if}
-									</span>
-									<span class="relative min-w-14 text-right text-sm tabular-nums">
-										{fmt(item.visits)}
-									</span>
-									{#if showVisitors}
-										<span class="relative min-w-14 text-right text-sm tabular-nums text-muted-foreground">
-											{fmt(item.unique_visitors)}
-										</span>
-									{/if}
-								</div>
-							{/each}
+									</tr>
+								</thead>
+								<tbody>
+									{#each pageItems as item (item.value)}
+										<tr class="border-b border-border/60 last:border-0 hover:bg-muted/40">
+											<td class="min-w-0 px-4 py-2.5">
+												<div class="flex min-w-0 flex-col gap-1.5">
+													<span class="truncate font-medium">
+														{#if hrefs[item.value]}
+															<a
+																href={hrefs[item.value]}
+																class="text-link hover:underline {item.label ? 'font-mono text-[12px]' : ''}"
+																title={item.label ? item.value : undefined}
+															>
+																{item.label ?? display(item.value)}
+															</a>
+														{:else}
+															<span title={item.label ? item.value : undefined}>
+																{item.label ?? display(item.value)}
+															</span>
+														{/if}
+													</span>
+													<div class="h-1.5 w-full overflow-hidden rounded-full bg-muted">
+														<div
+															class="h-full rounded-full bg-link/70"
+															style="width: {pct(item)}%"
+														></div>
+													</div>
+												</div>
+											</td>
+											<td class="num px-4 py-2.5 text-right">{fmt(item.visits)}</td>
+											{#if showVisitors}
+												<td
+													class="num px-4 py-2.5 text-right text-muted-foreground"
+												>
+													{fmt(item.unique_visitors)}
+												</td>
+											{/if}
+										</tr>
+									{/each}
+								</tbody>
+							</table>
 						</div>
 					{/if}
 				</div>
 				{#if items.length > PAGE_SIZE}
-					<div class="flex shrink-0 items-center justify-between border-t px-4 py-3 text-sm text-muted-foreground md:px-5">
+					<div
+						class="flex shrink-0 items-center justify-between border-t px-4 py-3 text-xs text-muted-foreground md:px-5"
+					>
 						<span>Showing {rangeStart}-{rangeEnd} of {items.length}</span>
-						<div class="flex items-center gap-2">
+						<div class="flex items-center gap-1.5">
 							<Button
 								variant="outline"
 								size="sm"
 								disabled={page === 0}
 								onclick={() => (page = page - 1)}
 							>
-								<ChevronLeft class="size-4" /> Prev
+								<ChevronLeft class="size-3.5" /> Prev
 							</Button>
 							<Button
 								variant="outline"
@@ -391,7 +406,7 @@
 								disabled={page >= pageCount - 1}
 								onclick={() => (page = page + 1)}
 							>
-								Next <ChevronRight class="size-4" />
+								Next <ChevronRight class="size-3.5" />
 							</Button>
 						</div>
 					</div>
@@ -409,10 +424,10 @@
 				onkeydown={() => {}}
 			></div>
 			<nav
-				class="absolute inset-y-0 left-0 z-30 flex w-72 flex-col border-r bg-background p-3 md:hidden"
+				class="absolute inset-y-0 left-0 z-30 flex w-64 flex-col border-r bg-card p-3 md:hidden"
 				aria-label="Breakdown sections"
 			>
-				<div class="mb-2 flex items-center justify-between">
+				<div class="mb-2 flex items-center justify-between px-2">
 					<span class="text-sm font-semibold">Breakdowns</span>
 					<Button
 						variant="ghost"
@@ -420,7 +435,7 @@
 						aria-label="Close menu"
 						onclick={() => (navOpen = false)}
 					>
-						<X class="size-4" />
+						<X class="size-3.5" />
 					</Button>
 				</div>
 				<div class="min-h-0 flex-1 overflow-y-auto">

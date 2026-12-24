@@ -68,7 +68,7 @@
 	});
 </script>
 
-<nav class="sticky top-8 hidden self-start md:block" aria-label={label}>
+<nav class="sticky top-20 hidden self-start md:block" aria-label={label}>
 	<ul class="space-y-1">
 		{#each sections as s (s.id)}
 			<li>
@@ -79,7 +79,7 @@
 						e.preventDefault();
 						scrollToSection(s.id);
 					}}
-					class="block border-l-2 py-1.5 pl-3 text-sm transition-colors {activeSection ===
+					class="block border-l-2 py-2 pl-3.5 text-sm transition-colors {activeSection ===
 					s.id
 						? 'border-foreground font-medium text-foreground'
 						: 'border-transparent text-muted-foreground hover:border-border hover:text-foreground'}"

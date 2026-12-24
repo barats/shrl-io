@@ -5,6 +5,7 @@
 	import type { Link } from '$lib/types';
 	import CreateLinkDialog from '$lib/components/CreateLinkDialog.svelte';
 	import LinkList from '$lib/components/LinkList.svelte';
+	import PageHeader from '$lib/components/PageHeader.svelte';
 	import { Button } from '$lib/components/ui/button';
 	import { Plus } from '@lucide/svelte';
 
@@ -49,21 +50,20 @@
 	<title>Links - {page.data.team?.name ?? 'Team'} - shrl.io</title>
 </svelte:head>
 
-<div class="flex flex-wrap items-center justify-between gap-3">
-	<div>
-		<h1 class="text-2xl font-semibold tracking-tight">Links</h1>
-		{#if !canCreate}
-			<p class="mt-1 text-sm text-muted-foreground">
-				You are viewing this Team as an Admin. Only Team members can create Links here.
-			</p>
+<PageHeader
+	title="Links"
+	description={canCreate
+		? "Every Link owned by this Team."
+		: 'You are viewing this Team as an Admin. Only Team members can create Links here.'}
+>
+	{#snippet actions()}
+		{#if canCreate}
+			<Button onclick={() => (createOpen = true)}>
+				<Plus class="size-4" /> Create Link
+			</Button>
 		{/if}
-	</div>
-	{#if canCreate}
-		<Button onclick={() => (createOpen = true)}>
-			<Plus class="size-4" /> Create Link
-		</Button>
-	{/if}
-</div>
+	{/snippet}
+</PageHeader>
 
 <LinkList
 	{links}
