@@ -4,6 +4,7 @@
 	import type { Link } from '$lib/types';
 	import CreateLinkDialog from '$lib/components/CreateLinkDialog.svelte';
 	import LinkList from '$lib/components/LinkList.svelte';
+	import PageHeader from '$lib/components/PageHeader.svelte';
 	import { Button } from '$lib/components/ui/button';
 	import { Plus } from '@lucide/svelte';
 
@@ -41,12 +42,13 @@
 	<title>Links - shrl.io</title>
 </svelte:head>
 
-<div class="flex flex-wrap items-center justify-between gap-3">
-	<h1 class="text-2xl font-semibold tracking-tight">Links</h1>
-	<Button onclick={() => (createOpen = true)}>
-		<Plus class="size-4" /> Create Link
-	</Button>
-</div>
+<PageHeader title="Links" description="Every Link in your Personal workspace.">
+	{#snippet actions()}
+		<Button onclick={() => (createOpen = true)}>
+			<Plus class="size-4" /> Create Link
+		</Button>
+	{/snippet}
+</PageHeader>
 
 <LinkList {links} {loading} {error} hrefPrefix="/links" />
 

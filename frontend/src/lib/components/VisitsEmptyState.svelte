@@ -11,11 +11,11 @@
 	}: { scope?: 'link' | 'overview'; compact?: boolean } = $props();
 </script>
 
-<div class="flex flex-col items-center gap-2 text-center {compact ? 'py-6' : 'py-10'}">
-	<Link2 class="size-5 text-muted-foreground" />
-	<p class="text-sm font-medium">No visits in this period</p>
+<div class="flex flex-col items-center gap-2 text-center {compact ? 'py-8' : 'py-14'}">
+	<span class="flex size-10 items-center justify-center rounded-full bg-muted text-muted-foreground"><Link2 class="size-5" /></span>
+	<p class="text-sm font-semibold">No visits in this period</p>
 	{#if !compact}
-		<p class="max-w-xs text-xs text-muted-foreground">
+		<p class="max-w-xs text-[13px] text-muted-foreground">
 			{#if scope === 'link'}
 				Share this link to start collecting visits. Bots and link-preview unfurlers
 				are excluded.

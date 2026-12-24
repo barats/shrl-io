@@ -1,22 +1,18 @@
 <script lang="ts">
+	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
 	import { api } from '$lib/api';
-	import { ChevronDown, LogOut, Settings, UserRound, Users } from '@lucide/svelte';
+	import { ChevronsUpDown, LogOut, Settings, UserRound } from '@lucide/svelte';
 
-	// A quick-switch menu between the caller's Personal context and each Team
-	// they have joined, plus account links (Profile, admin-only Settings) and
-	// Log out. The trigger shows the username; opening it lists Personal plus
-	// the joined Teams (the current one marked) and Log out.
+	// Account menu in the sidebar footer: Profile, admin Settings, Log out.
 	let {
 		username,
-		teams,
 		isAdmin = false,
-		currentTeamId = null
+		align = 'up'
 	}: {
 		username: string;
-		teams: { id: string; name: string; role: string }[];
 		isAdmin?: boolean;
-		currentTeamId?: string | null;
+		align?: 'up' | 'down';
 	} = $props();
 
 	let open = $state(false);
@@ -25,7 +21,7 @@
 	$effect(() => {
 		if (!open) return;
 		function onOutside(e: MouseEvent) {
-			if (rootEl && !rootEl.contains(e.target as Node)) open = false;
+			if (rootEl && !e.composedPath().includes(rootEl)) open = false;
 		}
 		function onKey(e: KeyboardEvent) {
 			if (e.key === 'Escape') open = false;
@@ -36,6 +32,11 @@
 			document.removeEventListener('click', onOutside);
 			document.removeEventListener('keydown', onKey);
 		};
+	});
+
+	$effect(() => {
+		void page.url.pathname;
+		open = false;
 	});
 
 	async function logout() {
@@ -52,67 +53,36 @@
 <div class="relative" bind:this={rootEl}>
 	<button
 		type="button"
-		class="flex items-center gap-1.5 rounded-md px-2 py-1.5 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+		class="flex h-9 w-full items-center gap-2.5 rounded-lg px-2 text-left text-[13px] font-medium transition-colors hover:bg-sidebar-accent"
 		aria-haspopup="menu"
 		aria-expanded={open}
 		aria-label={`Account menu for ${username}`}
 		onclick={() => (open = !open)}
 	>
-		<UserRound class="size-4" />
-		<span class="hidden sm:inline">{username}</span>
-		<ChevronDown class="size-3.5 opacity-60" />
+		<span
+			class="flex size-7 shrink-0 items-center justify-center rounded-full bg-link/10 text-[11px] font-semibold text-link uppercase"
+		>
+			{#if username}
+				{username.slice(0, 1)}
+			{:else}
+				<UserRound class="size-3.5" />
+			{/if}
+		</span>
+		<span class="min-w-0 flex-1 truncate">{username}</span>
+		<ChevronsUpDown class="size-3.5 shrink-0 text-muted-foreground" />
 	</button>
 
 	{#if open}
 		<div
-			class="absolute right-0 z-50 mt-1 w-60 rounded-md border bg-card p-1 text-sm shadow-md"
+			class="absolute left-0 right-0 z-50 w-full min-w-48 rounded-xl border bg-popover p-1.5 text-[13px] shadow-lg {align ===
+			'up'
+				? 'bottom-full mb-1.5'
+				: 'top-full mt-1.5'}"
 			role="menu"
 		>
-			<div class="px-2 py-1.5 text-xs font-medium uppercase tracking-wide text-muted-foreground">
-				Switch to
-			</div>
 			<button
 				type="button"
-				class="flex w-full items-center justify-between gap-2 rounded px-2 py-1.5 text-left hover:bg-muted"
-				role="menuitem"
-				onclick={() => go('/')}
-			>
-				<span class="flex items-center gap-2">
-					<UserRound class="size-4 text-muted-foreground" />
-					Personal
-				</span>
-				{#if currentTeamId === null}
-					<span class="text-xs text-muted-foreground">current</span>
-				{/if}
-			</button>
-
-			{#if teams.length > 0}
-				<div class="my-1 h-px bg-border"></div>
-				<div class="px-2 py-1.5 text-xs font-medium uppercase tracking-wide text-muted-foreground">
-					Teams
-				</div>
-				{#each teams as team (team.id)}
-					<button
-						type="button"
-						class="flex w-full items-center justify-between gap-2 rounded px-2 py-1.5 text-left hover:bg-muted"
-						role="menuitem"
-						onclick={() => go(`/teams/${team.id}`)}
-					>
-						<span class="flex min-w-0 items-center gap-2">
-							<Users class="size-4 shrink-0 text-muted-foreground" />
-							<span class="truncate">{team.name}</span>
-						</span>
-						{#if currentTeamId === team.id}
-							<span class="text-xs text-muted-foreground">current</span>
-						{/if}
-					</button>
-				{/each}
-			{/if}
-
-			<div class="my-1 h-px bg-border"></div>
-			<button
-				type="button"
-				class="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left hover:bg-muted"
+				class="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left hover:bg-accent focus-visible:bg-accent focus-visible:outline-none"
 				role="menuitem"
 				onclick={() => go('/profile')}
 			>
@@ -122,19 +92,18 @@
 			{#if isAdmin}
 				<button
 					type="button"
-					class="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left hover:bg-muted"
+					class="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left hover:bg-accent focus-visible:bg-accent focus-visible:outline-none"
 					role="menuitem"
 					onclick={() => go('/settings')}
 				>
 					<Settings class="size-4 text-muted-foreground" />
-					Settings
+					Admin settings
 				</button>
 			{/if}
-
 			<div class="my-1 h-px bg-border"></div>
 			<button
 				type="button"
-				class="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-destructive hover:bg-muted"
+				class="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-destructive hover:bg-destructive/10 focus-visible:bg-destructive/10 focus-visible:outline-none"
 				role="menuitem"
 				onclick={logout}
 			>

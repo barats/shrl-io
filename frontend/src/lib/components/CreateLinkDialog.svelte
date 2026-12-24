@@ -77,7 +77,7 @@
 </script>
 
 <Dialog.Root bind:open>
-	<Dialog.Content class="sm:max-w-md">
+	<Dialog.Content class="sm:max-w-lg">
 		<Dialog.Header>
 			<Dialog.Title>Create a Link</Dialog.Title>
 			<Dialog.Description>
@@ -99,66 +99,68 @@
 			}}
 			class="space-y-4"
 		>
-			<div class="space-y-2">
-				<Label for="dlg-base-url">Base URL</Label>
-				<Select type="single" bind:value={createBaseURL}>
-					<SelectTrigger id="dlg-base-url" class="w-full">
-						<span data-slot="select-value">{createBaseURL || 'Base URL'}</span>
-					</SelectTrigger>
-					<SelectContent>
-						{#each baseURLs as url (url)}
-							<SelectItem value={url} label={url} />
-						{/each}
-					</SelectContent>
-				</Select>
+			<div class="grid grid-cols-1 gap-x-4 gap-y-4 sm:grid-cols-2">
+				<div class="space-y-1.5 sm:col-span-2">
+					<Label for="dlg-destination">Destination</Label>
+					<Input
+						id="dlg-destination"
+						bind:value={createDestination}
+						placeholder="https://example.com"
+						required
+					/>
+				</div>
+				<div class="space-y-1.5">
+					<Label for="dlg-base-url">Base URL</Label>
+					<Select type="single" bind:value={createBaseURL}>
+						<SelectTrigger id="dlg-base-url" class="w-full">
+							<span data-slot="select-value">{createBaseURL || 'Base URL'}</span>
+						</SelectTrigger>
+						<SelectContent>
+							{#each baseURLs as url (url)}
+								<SelectItem value={url} label={url} />
+							{/each}
+						</SelectContent>
+					</Select>
+				</div>
+				<div class="space-y-1.5">
+					<Label for="dlg-remark">Remark (optional)</Label>
+					<Input
+						id="dlg-remark"
+						bind:value={createRemark}
+						placeholder="What this Link is for"
+					/>
+				</div>
+				<div class="space-y-1.5">
+					<Label for="dlg-expires-at">Expires at (optional)</Label>
+					<Input
+						id="dlg-expires-at"
+						type="datetime-local"
+						bind:value={createExpiresAt}
+					/>
+					<p class="text-xs text-muted-foreground">Local time. Leave empty for no expiry.</p>
+				</div>
+				<div class="space-y-1.5">
+					<Label for="dlg-starts-at">Starts at (optional)</Label>
+					<Input
+						id="dlg-starts-at"
+						type="datetime-local"
+						bind:value={createStartsAt}
+					/>
+					<p class="text-xs text-muted-foreground">
+						Local time. Returns 404 until then; leave empty to go live now.
+					</p>
+				</div>
+				<div class="flex items-start gap-2 sm:col-span-2">
+					<Checkbox id="dlg-forward-utm" bind:checked={createForwardUTM} class="mt-0.5" />
+					<Label
+						for="dlg-forward-utm"
+						class="font-normal leading-snug text-[13px] text-muted-foreground"
+					>
+						Forward UTM parameters from the short URL to the Destination
+					</Label>
+				</div>
 			</div>
-			<div class="space-y-2">
-				<Label for="dlg-destination">Destination</Label>
-				<Input
-					id="dlg-destination"
-					bind:value={createDestination}
-					placeholder="https://example.com"
-					required
-				/>
-			</div>
-			<div class="space-y-2">
-				<Label for="dlg-remark">Remark (optional)</Label>
-				<Input
-					id="dlg-remark"
-					bind:value={createRemark}
-					placeholder="What this Link is for"
-				/>
-			</div>
-			<div class="space-y-2">
-				<Label for="dlg-expires-at">Expires at (optional)</Label>
-				<Input
-					id="dlg-expires-at"
-					type="datetime-local"
-					bind:value={createExpiresAt}
-				/>
-				<p class="text-xs text-muted-foreground">Local time. Leave empty for no expiry.</p>
-			</div>
-			<div class="space-y-2">
-				<Label for="dlg-starts-at">Starts at (optional)</Label>
-				<Input
-					id="dlg-starts-at"
-					type="datetime-local"
-					bind:value={createStartsAt}
-				/>
-				<p class="text-xs text-muted-foreground">
-					Local time. The Link returns 404 until then; leave empty to go live now.
-				</p>
-			</div>
-			<div class="flex items-start gap-2">
-				<Checkbox id="dlg-forward-utm" bind:checked={createForwardUTM} class="mt-0.5" />
-				<Label
-					for="dlg-forward-utm"
-					class="font-normal leading-snug text-muted-foreground"
-				>
-					Forward UTM parameters from the short URL to the Destination
-				</Label>
-			</div>
-			<div class="flex justify-end gap-2 pt-2">
+			<div class="-mx-5 -mb-5 mt-1 flex justify-end gap-2 border-t bg-muted/40 px-5 py-3.5">
 				<Button type="button" variant="outline" onclick={() => (open = false)}>
 					Cancel
 				</Button>

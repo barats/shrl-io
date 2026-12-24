@@ -1,14 +1,8 @@
 <script lang="ts">
 	import { api } from '$lib/api';
+	import ThemeToggle from '$lib/components/ThemeToggle.svelte';
 	import { Alert, AlertDescription, AlertTitle } from '$lib/components/ui/alert';
 	import { Button } from '$lib/components/ui/button';
-	import {
-		Card,
-		CardContent,
-		CardDescription,
-		CardHeader,
-		CardTitle
-	} from '$lib/components/ui/card';
 	import { Input } from '$lib/components/ui/input';
 	import { Label } from '$lib/components/ui/label';
 	import { TriangleAlert } from '@lucide/svelte';
@@ -40,22 +34,34 @@
 	<title>Sign in - shrl.io</title>
 </svelte:head>
 
-<div class="flex min-h-[70vh] items-center justify-center">
-	<Card class="w-full max-w-sm">
-		<CardHeader>
-			<CardTitle class="text-xl">shrl.io</CardTitle>
-			<CardDescription>Sign in to manage your Links.</CardDescription>
-		</CardHeader>
-		<CardContent>
+<div class="fixed top-3 right-3">
+	<ThemeToggle />
+</div>
+
+<div class="flex min-h-dvh items-center justify-center bg-background px-4 py-10">
+	<div class="w-full max-w-sm">
+		<div class="mb-6 flex items-center justify-center gap-2.5">
+			<span
+				class="flex size-9 items-center justify-center rounded-xl bg-foreground text-[15px] font-bold text-background"
+			>
+				s
+			</span>
+			<span class="text-xl font-semibold tracking-tight">shrl.io</span>
+		</div>
+		<div class="rounded-xl border bg-card p-6 shadow-xs">
+			<h1 class="text-xl font-semibold tracking-tight">Sign in</h1>
+			<p class="mt-1 text-sm text-muted-foreground">Manage your Links and analytics.</p>
+
 			{#if error}
-				<Alert variant="destructive" class="mb-4">
+				<Alert variant="destructive" class="mt-4">
 					<TriangleAlert class="size-4" />
 					<AlertTitle>Sign in failed</AlertTitle>
 					<AlertDescription>{error}</AlertDescription>
 				</Alert>
 			{/if}
-			<form onsubmit={submit} class="space-y-4">
-				<div class="space-y-2">
+
+			<form onsubmit={submit} class="mt-6 space-y-4">
+				<div class="space-y-1.5">
 					<Label for="username">Username</Label>
 					<Input
 						id="username"
@@ -66,7 +72,7 @@
 						required
 					/>
 				</div>
-				<div class="space-y-2">
+				<div class="space-y-1.5">
 					<Label for="password">Password</Label>
 					<Input
 						id="password"
@@ -77,10 +83,10 @@
 						required
 					/>
 				</div>
-				<Button type="submit" class="w-full" disabled={submitting}>
+				<Button type="submit" class="h-10 w-full" disabled={submitting}>
 					{submitting ? 'Signing in…' : 'Sign in'}
 				</Button>
 			</form>
-		</CardContent>
-	</Card>
+		</div>
+	</div>
 </div>

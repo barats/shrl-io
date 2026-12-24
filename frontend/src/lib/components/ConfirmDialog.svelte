@@ -49,12 +49,12 @@
 			<div class="flex items-start gap-3">
 				{#if request.destructive}
 					<div
-						class="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-full bg-destructive/10 text-destructive"
+						class="mt-0.5 flex size-10 shrink-0 items-center justify-center rounded-full bg-destructive/10 text-destructive"
 					>
-						<TriangleAlert class="size-4" />
+						<TriangleAlert class="size-5" />
 					</div>
 				{/if}
-				<div class="min-w-0">
+				<div class="min-w-0 space-y-1">
 					<Dialog.Title>{request.title}</Dialog.Title>
 					<Dialog.Description>{request.description}</Dialog.Description>
 				</div>
@@ -66,6 +66,9 @@
 				<Button
 					type="button"
 					variant={request.destructive ? 'destructive' : 'default'}
+					class={request.destructive
+						? 'bg-destructive text-white shadow-xs hover:bg-destructive/90'
+						: ''}
 					disabled={confirming}
 					onclick={confirm}
 				>
