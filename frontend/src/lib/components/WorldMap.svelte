@@ -4,7 +4,7 @@
 	import { feature as topoFeature } from 'topojson-client';
 	import worldTopo from 'world-atlas/countries-110m.json';
 	import { Alert, AlertDescription, AlertTitle } from '$lib/components/ui/alert';
-	import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '$lib/components/ui/card';
+	import Panel from '$lib/components/Panel.svelte';
 	import { Skeleton } from '$lib/components/ui/skeleton';
 	import { api } from '$lib/api';
 	import { countryLabel } from '$lib/countries';
@@ -122,7 +122,7 @@
 		const c = counts.get(id);
 		if (!c || c.unique_visitors <= 0 || maxVisitors <= 0) return themeColor('--muted', 0.55);
 		const step = Math.min(4, Math.floor((c.unique_visitors / maxVisitors) * 5));
-		return themeColor('--primary', 0.15 + step * 0.17);
+		return themeColor('--chart-1', 0.18 + step * 0.18);
 	}
 
 	// Recompute the country fills and the legend gradient when the data or the
@@ -131,7 +131,7 @@
 		void themeState.effectiveDark;
 		return {
 			fill: new Map(shapes.map((s) => [s.id, fill(s.id)])),
-			legend: `linear-gradient(to right, ${themeColor('--primary', 0.15)}, ${themeColor('--primary', 0.83)})`
+			legend: `linear-gradient(to right, ${themeColor('--chart-1', 0.18)}, ${themeColor('--chart-1', 0.9)})`
 		};
 	});
 
@@ -148,113 +148,110 @@
 	const fmt = $derived((n: number) => n.toLocaleString('en-US'));
 </script>
 
-<Card class="mt-6 w-full">
-	<CardHeader>
-		<CardTitle>World Map</CardTitle>
-		<CardDescription>{perLink ? 'Visits by country' : 'Visitors by country'}</CardDescription>
-	</CardHeader>
-	<CardContent>
-		{#if loading && counts.size === 0}
-			<Skeleton class="h-72 w-full" />
-		{:else if error}
-			<Alert variant="destructive">
-				<TriangleAlert class="size-4" />
-				<AlertTitle>Failed to load map</AlertTitle>
-				<AlertDescription>{error}</AlertDescription>
-			</Alert>
-		{:else}
-			<div class="grid gap-6 {hasCountryData ? 'lg:grid-cols-[minmax(0,1fr)_18rem]' : ''}">
-				<div class="relative min-w-0">
-					<svg
-						viewBox="0 0 960 480"
-						class="h-auto w-full"
-						role="img"
-						aria-label="World map of visitor origins by country"
-						onmousemove={(e) => {
-							const id = (e.target as SVGElement | null)?.getAttribute('data-id');
-							if (!id) return;
-							const s = byId.get(id);
-							if (!s) return;
-							const c = counts.get(id);
-							hover = {
-								name: s.name,
-								visits: c?.visits ?? 0,
-								visitors: c?.unique_visitors ?? 0,
-								x: e.clientX + 12,
-								y: e.clientY + 12
-							};
-						}}
-						onmouseleave={() => (hover = null)}
+<Panel title="World Map" description={perLink ? 'Visits by country' : 'Visitors by country'}>
+	{#if loading && counts.size === 0}
+		<Skeleton class="h-64 w-full" />
+	{:else if error}
+		<Alert variant="destructive">
+			<TriangleAlert class="size-4" />
+			<AlertTitle>Failed to load map</AlertTitle>
+			<AlertDescription>{error}</AlertDescription>
+		</Alert>
+	{:else}
+		<div class="grid items-start gap-3 {hasCountryData ? 'lg:grid-cols-[minmax(0,1fr)_18rem]' : ''}">
+			<div class="relative min-w-0">
+				<svg
+					viewBox="0 0 960 480"
+					class="mx-auto h-auto w-full max-w-[720px]"
+					role="img"
+					aria-label="World map of visitor origins by country"
+					onmousemove={(e) => {
+						const id = (e.target as SVGElement | null)?.getAttribute('data-id');
+						if (!id) return;
+						const s = byId.get(id);
+						if (!s) return;
+						const c = counts.get(id);
+						hover = {
+							name: s.name,
+							visits: c?.visits ?? 0,
+							visitors: c?.unique_visitors ?? 0,
+							x: e.clientX + 12,
+							y: e.clientY + 12
+						};
+					}}
+					onmouseleave={() => (hover = null)}
+				>
+					{#each shapes as s (s.id)}
+						<path
+							d={s.d}
+							fill={themed.fill.get(s.id)}
+							data-id={s.id}
+							class="cursor-pointer transition-opacity hover:opacity-80"
+						></path>
+					{/each}
+				</svg>
+				{#if hover}
+					<div
+						class="pointer-events-none fixed z-50 rounded-lg border bg-popover px-2.5 py-1.5 text-xs text-foreground shadow-lg"
+						style="left: {hover.x}px; top: {hover.y}px"
 					>
-						{#each shapes as s (s.id)}
-							<path
-								d={s.d}
-								fill={themed.fill.get(s.id)}
-								data-id={s.id}
-								class="cursor-pointer transition-opacity hover:opacity-80"
-							></path>
-						{/each}
-					</svg>
-					{#if hover}
-						<div
-							class="pointer-events-none fixed z-50 rounded-md border bg-card px-2 py-1 text-xs text-foreground shadow-md"
-							style="left: {hover.x}px; top: {hover.y}px"
-						>
-							<span class="font-medium">{hover.name}</span>
-							<span class="text-muted-foreground">
-								{#if perLink}
-									· {hover.visits} visits
-								{:else}
-									· {hover.visitors} visitors · {hover.visits} visits
-								{/if}
-							</span>
-						</div>
-					{/if}
-				</div>
-				{#if hasCountryData}
-					<div class="min-w-0">
-						<div class="flex items-center justify-between gap-2 border-b pb-1.5 text-xs font-medium uppercase tracking-wide text-muted-foreground">
-							<span>Country</span>
-							<span class="flex shrink-0 items-center gap-3">
-								<span class="w-12 text-right">Visits</span>
-								{#if !perLink}
-									<span class="w-14 text-right">Visitors</span>
-								{/if}
-							</span>
-						</div>
-						<ol class="mt-1.5 space-y-1">
-							{#each topCountries as it (it.value)}
-								<li class="flex items-center justify-between gap-2 text-sm">
-									<span class="truncate font-medium">{labelOf(it.value)}</span>
-									<span class="flex shrink-0 items-center gap-3 tabular-nums">
-										<span class="w-12 text-right text-muted-foreground">{fmt(it.visits)}</span>
-										{#if !perLink}
-											<span class="w-14 text-right">{fmt(it.unique_visitors)}</span>
-										{/if}
-									</span>
-								</li>
-							{/each}
-						</ol>
+						<span class="font-medium">{hover.name}</span>
+						<span class="text-muted-foreground">
+							{#if perLink}
+								· {hover.visits} visits
+							{:else}
+								· {hover.visitors} visitors · {hover.visits} visits
+							{/if}
+						</span>
 					</div>
 				{/if}
 			</div>
-			<div class="mt-4 flex items-center gap-3 text-xs text-muted-foreground">
-				<span>Fewer</span>
-				<div
-					class="h-2 w-40 rounded-full"
-					style="background: {themed.legend}"
-				></div>
-				<span>More</span>
-				<span class="ml-2 inline-flex items-center gap-1.5">
-					<span class="size-2.5 rounded-sm bg-muted"></span>
-					No data
-				</span>
-			</div>
-			{#if unknownVisits > 0}
-				<p class="mt-2 text-xs text-muted-foreground">
-					{unknownVisits} visits could not be attributed to a country.
-				</p>
+			{#if hasCountryData}
+				<div class="min-w-0">
+					<table class="w-full table-fixed text-xs">
+						<thead>
+							<tr class="border-b border-border/70">
+								<th class="px-1.5 py-2 text-left text-xs font-medium text-muted-foreground">
+									Country
+								</th>
+								<th class="w-14 px-1.5 py-2 text-right text-xs font-medium text-muted-foreground">
+									Visits
+								</th>
+								{#if !perLink}
+									<th class="w-16 px-1.5 py-2 text-right text-xs font-medium text-muted-foreground">
+										Visitors
+									</th>
+								{/if}
+							</tr>
+						</thead>
+						<tbody>
+							{#each topCountries as it (it.value)}
+								<tr class="border-b border-border/60 last:border-0 hover:bg-muted/40">
+									<td class="truncate px-1.5 py-2 font-medium">{labelOf(it.value)}</td>
+									<td class="num px-1.5 py-2 text-right text-muted-foreground">
+										{fmt(it.visits)}
+									</td>
+									{#if !perLink}
+										<td class="num px-1.5 py-2 text-right">{fmt(it.unique_visitors)}</td>
+									{/if}
+								</tr>
+							{/each}
+						</tbody>
+					</table>
+				</div>
 			{/if}
-		{/if}
-	</CardContent>
-</Card>
+		</div>
+		<div class="mt-4 flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
+			<span>Fewer</span>
+			<div class="h-1.5 w-32 rounded-full" style="background: {themed.legend}"></div>
+			<span>More</span>
+			<span class="ml-1 inline-flex items-center gap-1.5">
+				<span class="size-2 rounded-sm bg-muted"></span>
+				No data
+			</span>
+			{#if unknownVisits > 0}
+				<span>· {unknownVisits} visits could not be attributed to a country</span>
+			{/if}
+		</div>
+	{/if}
+</Panel>

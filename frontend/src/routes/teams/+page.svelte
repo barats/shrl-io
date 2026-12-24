@@ -4,16 +4,11 @@
 	import { page } from '$app/state';
 	import { api } from '$lib/api';
 	import type { Team } from '$lib/types';
+	import PageHeader from '$lib/components/PageHeader.svelte';
+	import Panel from '$lib/components/Panel.svelte';
 	import { Alert, AlertDescription, AlertTitle } from '$lib/components/ui/alert';
 	import { Badge } from '$lib/components/ui/badge';
 	import { Button } from '$lib/components/ui/button';
-	import {
-		Card,
-		CardContent,
-		CardDescription,
-		CardHeader,
-		CardTitle
-	} from '$lib/components/ui/card';
 	import { Input } from '$lib/components/ui/input';
 	import { Label } from '$lib/components/ui/label';
 	import { Skeleton } from '$lib/components/ui/skeleton';
@@ -81,13 +76,13 @@
 	<title>Teams - shrl.io</title>
 </svelte:head>
 
-<h1 class="text-2xl font-semibold tracking-tight">Teams</h1>
-<p class="mt-1 text-sm text-muted-foreground">
-	Teams own Links. Members read them; their Creators and Team Owners manage them.
-</p>
+<PageHeader
+	title="Teams"
+	description="Teams own Links. Members read them; their Creators and Team Owners manage them."
+/>
 
-<div class="mt-6 grid gap-8 lg:grid-cols-[minmax(0,1fr)_260px]">
-	<div class="min-w-0 space-y-6">
+<div class="grid gap-4 lg:grid-cols-[minmax(0,1fr)_300px]">
+	<div class="min-w-0 space-y-4">
 		{#if error}
 			<Alert variant="destructive">
 				<TriangleAlert class="size-4" />
@@ -95,203 +90,160 @@
 				<AlertDescription>{error}</AlertDescription>
 			</Alert>
 		{:else if loading}
-			<Card>
-				<CardHeader>
-					<CardTitle>Your Teams</CardTitle>
-				</CardHeader>
-				<CardContent>
-					<div class="space-y-3">
-						{#each [0, 1, 2] as i (i)}
-							<Skeleton class="h-12 w-full" />
-						{/each}
-					</div>
-				</CardContent>
-			</Card>
-		{:else if teams.length === 0}
-			<Card>
-				<CardHeader>
-					<CardTitle>Your Teams</CardTitle>
-				</CardHeader>
-				<CardContent>
-					<div class="flex items-center gap-3 py-2">
+			<Panel title="Your Teams" bodyClass="p-0">
+				<div class="divide-y divide-border/70">
+					{#each [0, 1, 2] as i (i)}
+						<div class="flex items-center gap-3 px-5 py-3.5">
+							<Skeleton class="size-8 rounded-lg" />
+							<Skeleton class="h-4 w-40" />
+							<Skeleton class="ml-auto h-4 w-14" />
+						</div>
+					{/each}
+				</div>
+			</Panel>
+		{:else}
+			<Panel title="Your Teams" bodyClass="p-0">
+				{#if myTeams.length === 0}
+					<div class="flex items-center gap-3.5 px-5 py-6">
 						<div
-							class="flex size-9 shrink-0 items-center justify-center rounded-md border bg-muted/50 text-muted-foreground"
+							class="flex size-10 shrink-0 items-center justify-center rounded-lg bg-link/10 text-link"
 						>
-							<Users class="size-4" />
+							<Users class="size-5" />
 						</div>
 						<div>
-							<p class="text-sm font-medium">No Teams yet</p>
-							<p class="text-sm text-muted-foreground">
+							<p class="text-sm font-semibold">No Teams yet</p>
+							<p class="mt-0.5 text-[13px] text-muted-foreground">
 								Join one with an invite code below{#if isAdmin}, or create one{/if}.
 							</p>
 						</div>
 					</div>
-				</CardContent>
-			</Card>
-		{:else}
-			{#if myTeams.length > 0}
-				<Card>
-					<CardHeader>
-						<CardTitle>Your Teams</CardTitle>
-						<CardDescription>
-							Team Members read a Team's Links; its Creator and Team Owners manage them.
-						</CardDescription>
-					</CardHeader>
-					<CardContent>
-						<ul class="divide-y">
-							{#each myTeams as team (team.id)}
-								<li>
-									<a
-										href={`/teams/${team.id}`}
-										class="flex items-center gap-3 py-3 transition-colors hover:bg-muted/50"
+				{:else}
+					<ul class="divide-y divide-border/70">
+						{#each myTeams as team (team.id)}
+							<li>
+								<a
+									href={`/teams/${team.id}`}
+									class="grid grid-cols-[auto_minmax(0,1fr)_auto_auto_auto] items-center gap-3 px-5 py-3.5 transition-colors hover:bg-muted/40"
+								>
+									<span
+										class="flex size-8 shrink-0 items-center justify-center rounded-lg bg-link/10 text-xs font-semibold text-link"
 									>
-										<span
-											class="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary/10 text-sm font-semibold text-primary"
-										>
-											{team.name.slice(0, 1).toUpperCase()}
-										</span>
-										<span class="min-w-0 flex-1 truncate font-medium">{team.name}</span>
-										<span class="flex shrink-0 items-center gap-3">
-											{#if team.role === 'owner'}
-												<Badge>Owner</Badge>
-											{:else}
-												<Badge variant="secondary">Member</Badge>
-											{/if}
-											<span
-												class="hidden text-xs text-muted-foreground sm:inline"
-												title={team.created_at.slice(0, 10)}
-											>
-												{relativeDate(team.created_at)}
-											</span>
-											<ChevronRight class="size-4 text-muted-foreground" />
-										</span>
-									</a>
-								</li>
-							{/each}
-						</ul>
-					</CardContent>
-				</Card>
-			{/if}
+										{team.name.slice(0, 1).toUpperCase()}
+									</span>
+									<span class="truncate text-sm font-medium">{team.name}</span>
+									{#if team.role === 'owner'}
+										<Badge>Owner</Badge>
+									{:else}
+										<Badge variant="secondary">Member</Badge>
+									{/if}
+									<span
+										class="num hidden text-xs text-muted-foreground sm:inline"
+										title={team.created_at.slice(0, 10)}
+									>
+										{relativeDate(team.created_at)}
+									</span>
+									<ChevronRight class="size-4 text-muted-foreground" />
+								</a>
+							</li>
+						{/each}
+					</ul>
+				{/if}
+			</Panel>
 
 			{#if isAdmin && otherTeams.length > 0}
-				<Card>
-					<CardHeader>
-						<CardTitle>Other Teams</CardTitle>
-						<CardDescription>
-							Teams on this instance you do not belong to. Manage each one from its
-							Settings page.
-						</CardDescription>
-					</CardHeader>
-					<CardContent>
-						<ul class="divide-y">
-							{#each otherTeams as team (team.id)}
-								<li>
-									<a
-										href={`/teams/${team.id}`}
-										class="flex items-center gap-3 py-3 transition-colors hover:bg-muted/50"
+				<Panel title="Other Teams" description="Teams on this instance you do not belong to." bodyClass="p-0">
+					<ul class="divide-y divide-border/70">
+						{#each otherTeams as team (team.id)}
+							<li>
+								<a
+									href={`/teams/${team.id}`}
+									class="grid grid-cols-[auto_minmax(0,1fr)_auto_auto] items-center gap-3 px-5 py-3.5 transition-colors hover:bg-muted/40"
+								>
+									<span
+										class="flex size-8 shrink-0 items-center justify-center rounded-lg border bg-muted/50 text-xs font-semibold text-muted-foreground"
 									>
-										<span
-											class="flex size-9 shrink-0 items-center justify-center rounded-full border bg-muted/50 text-sm font-semibold text-muted-foreground"
-										>
-											{team.name.slice(0, 1).toUpperCase()}
-										</span>
-										<span class="min-w-0 flex-1 truncate font-medium">{team.name}</span>
-										<span class="flex shrink-0 items-center gap-3">
-											<span
-												class="hidden text-xs text-muted-foreground sm:inline"
-												title={team.created_at.slice(0, 10)}
-											>
-												{relativeDate(team.created_at)}
-											</span>
-											<ChevronRight class="size-4 text-muted-foreground" />
-										</span>
-									</a>
-								</li>
-							{/each}
-						</ul>
-					</CardContent>
-				</Card>
+										{team.name.slice(0, 1).toUpperCase()}
+									</span>
+									<span class="truncate text-sm font-medium">{team.name}</span>
+									<span
+										class="num hidden text-xs text-muted-foreground sm:inline"
+										title={team.created_at.slice(0, 10)}
+									>
+										{relativeDate(team.created_at)}
+									</span>
+									<ChevronRight class="size-4 text-muted-foreground" />
+								</a>
+							</li>
+						{/each}
+					</ul>
+				</Panel>
 			{/if}
 		{/if}
 	</div>
 
-	<div class="space-y-6">
+	<div class="space-y-4">
 		{#if isAdmin}
-			<Card>
-				<CardHeader>
-					<CardTitle>Create a Team</CardTitle>
-					<CardDescription>You become its first Team Owner.</CardDescription>
-				</CardHeader>
-				<CardContent>
-					{#if createError}
-						<Alert variant="destructive" class="mb-4">
-							<TriangleAlert class="size-4" />
-							<AlertTitle>Could not create Team</AlertTitle>
-							<AlertDescription>{createError}</AlertDescription>
-						</Alert>
-					{/if}
-					<form
-						onsubmit={(e) => {
-							e.preventDefault();
-							createTeam();
-						}}
-						class="space-y-3"
-					>
-						<div class="space-y-2">
-							<Label for="team-name">Name</Label>
-							<Input id="team-name" bind:value={createName} placeholder="growth" required />
-						</div>
-						<Button type="submit" class="w-full" disabled={creating}>
-							{#if creating}
-								Creating…
-							{:else}
-								<Plus class="size-4" /> Create Team
-							{/if}
-						</Button>
-					</form>
-				</CardContent>
-			</Card>
-		{/if}
-
-		<Card>
-			<CardHeader>
-				<CardTitle>Join a Team</CardTitle>
-				<CardDescription>Enter the invite code a Team Owner shared with you.</CardDescription>
-			</CardHeader>
-			<CardContent>
-				{#if joinError}
-					<Alert variant="destructive" class="mb-4">
+			<Panel title="Create a Team" description="You become its first Team Owner.">
+				{#if createError}
+					<Alert variant="destructive" class="mb-3">
 						<TriangleAlert class="size-4" />
-						<AlertTitle>Could not join</AlertTitle>
-						<AlertDescription>{joinError}</AlertDescription>
+						<AlertDescription>{createError}</AlertDescription>
 					</Alert>
 				{/if}
 				<form
 					onsubmit={(e) => {
 						e.preventDefault();
-						join();
+						createTeam();
 					}}
 					class="space-y-3"
 				>
-					<div class="space-y-2">
-						<Label for="join-code">Invite code</Label>
-						<Input
-							id="join-code"
-							bind:value={joinCode}
-							placeholder="ABC12345"
-							required
-							oninput={() => (joinError = '')}
-						/>
+					<div class="space-y-1.5">
+						<Label for="team-name">Name</Label>
+						<Input id="team-name" bind:value={createName} placeholder="growth" required />
 					</div>
-					<Button type="submit" class="w-full" disabled={joining}>
-						{#if joining}
-							Joining…
+					<Button type="submit" class="w-full" disabled={creating}>
+						{#if creating}
+							Creating…
 						{:else}
-							<KeyRound class="size-4" /> Join Team
+							<Plus class="size-4" /> Create Team
 						{/if}
 					</Button>
 				</form>
-			</CardContent>
-		</Card>
+			</Panel>
+		{/if}
+
+		<Panel title="Join a Team" description="Enter the invite code a Team Owner shared.">
+			{#if joinError}
+				<Alert variant="destructive" class="mb-2">
+					<TriangleAlert class="size-4" />
+					<AlertDescription>{joinError}</AlertDescription>
+				</Alert>
+			{/if}
+			<form
+				onsubmit={(e) => {
+					e.preventDefault();
+					join();
+				}}
+				class="space-y-3"
+			>
+				<div class="space-y-1.5">
+					<Label for="join-code">Invite code</Label>
+					<Input
+						id="join-code"
+						bind:value={joinCode}
+						placeholder="ABC12345"
+						required
+						oninput={() => (joinError = '')}
+					/>
+				</div>
+				<Button type="submit" class="w-full" disabled={joining}>
+					{#if joining}
+						Joining…
+					{:else}
+						<KeyRound class="size-4" /> Join Team
+					{/if}
+				</Button>
+			</form>
+		</Panel>
 	</div>
 </div>
