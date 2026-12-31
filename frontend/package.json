@@ -12,7 +12,7 @@
     "check:watch": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --watch"
   },
   "devDependencies": {
-    "@fontsource-variable/inter": "^5.3.1",
+    "@fontsource-variable/inter": "^6.0.1",
     "@internationalized/date": "^3.12.4",
     "@lucide/svelte": "^1.94.0",
     "@sveltejs/adapter-node": "^6.0.6",
